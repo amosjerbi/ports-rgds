@@ -24,3 +24,6 @@ WRAPPER=1 ./deploy.sh            # installs to /storage/roms/ports/dd-companion 
 ```
 `gba-launch` is the shared wrapper in `/storage/roms/ports/tmc-rgds/` (backup kept as `gba-launch.bak-dd`). The ROM and
 save files are not included.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Drill Dozer Companion**), RetroArch and `dd-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

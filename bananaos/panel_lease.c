@@ -1,12 +1,12 @@
-/* cotm-lease: BananaOS helper. Takes DRM master on /dev/dri/card0, splits it into two leases, one per panel
+/* panel-lease: BananaOS helper. Takes DRM master on /dev/dri/card0, splits it into two leases, one per panel
  * (each: its connector, a CRTC and that CRTC's primary plane), and execs the given command with the lease fds
  * open and named in the environment:
- *   COTM_LEASE_TOP     the top panel's lease fd    (DSI-2 by default, BANANA_TOP overrides)
- *   COTM_LEASE_BOTTOM  the bottom panel's lease fd (DSI-1 by default, BANANA_BOTTOM overrides)
+ *   PANEL_LEASE_TOP     the top panel's lease fd    (DSI-2 by default, BANANA_TOP overrides)
+ *   PANEL_LEASE_BOTTOM  the bottom panel's lease fd (DSI-1 by default, BANANA_BOTTOM overrides)
  * The card0 fd stays open in the command (not close-on-exec): the leases last as long as it does. Each program then
  * runs with LD_PRELOAD=/usr/lib/banana/banana-leaseshim.so and BANANA_DRM_LEASE_FD=<its fd>, which turns its
- * open("/dev/dri/card0") into that lease, so RetroArch and cotm-bottom each draw on one panel.
- *   cotm-lease <command> [args...]
+ * open("/dev/dri/card0") into that lease, so RetroArch and the companion each draw on one panel.
+ *   panel-lease <command> [args...]
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -84,7 +84,7 @@ static int Lease(int fd, drmModeRes* res, const char* want, uint32_t* taken, con
         const int ci = PickCrtc(fd, res, c, *taken);
         const uint32_t plane = ci >= 0 ? PrimaryPlane(fd, ci) : 0;
         if (ci < 0 || !plane) {
-            fprintf(stderr, "cotm-lease: %s: no free CRTC (%d) or primary plane\n", want, ci);
+            fprintf(stderr, "panel-lease: %s: no free CRTC (%d) or primary plane\n", want, ci);
             drmModeFreeConnector(c);
             return -1;
         }
@@ -93,57 +93,57 @@ static int Lease(int fd, drmModeRes* res, const char* want, uint32_t* taken, con
         const int lfd = drmModeCreateLease(fd, objs, 3, 0, &lessee); /* no O_CLOEXEC: the command inherits it */
         drmModeFreeConnector(c);
         if (lfd < 0) {
-            fprintf(stderr, "cotm-lease: %s: lease failed: %s\n", want, strerror(-lfd > 0 ? -lfd : errno));
+            fprintf(stderr, "panel-lease: %s: lease failed: %s\n", want, strerror(-lfd > 0 ? -lfd : errno));
             return -1;
         }
         *taken |= 1u << ci;
         char v[16];
         snprintf(v, sizeof v, "%d", lfd);
         setenv(var, v, 1);
-        fprintf(stderr, "cotm-lease: %s -> %s=%d (connector %u, crtc %u, plane %u, lessee %u)\n", want, var, lfd,
+        fprintf(stderr, "panel-lease: %s -> %s=%d (connector %u, crtc %u, plane %u, lessee %u)\n", want, var, lfd,
                 objs[0], objs[1], objs[2], lessee);
         return lfd;
     }
-    fprintf(stderr, "cotm-lease: no connector %s\n", want);
+    fprintf(stderr, "panel-lease: no connector %s\n", want);
     return -1;
 }
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: cotm-lease <command> [args...]\n");
+        fprintf(stderr, "usage: panel-lease <command> [args...]\n");
         return 2;
     }
     const int fd = open("/dev/dri/card0", O_RDWR); /* kept open (no O_CLOEXEC) for as long as the command runs */
     if (fd < 0) {
-        perror("cotm-lease: /dev/dri/card0");
+        perror("panel-lease: /dev/dri/card0");
         return 1;
     }
     /* banana-ui dropped master for a program that takes both panels; it may take a moment */
     for (int i = 0; i < 50 && drmSetMaster(fd) != 0; i++)
         usleep(100000);
     if (!drmIsMaster(fd)) {
-        fprintf(stderr, "cotm-lease: not DRM master (another program holds the panels)\n");
+        fprintf(stderr, "panel-lease: not DRM master (another program holds the panels)\n");
         return 1;
     }
     drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
     drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1);
     drmModeRes* res = drmModeGetResources(fd);
     if (!res) {
-        fprintf(stderr, "cotm-lease: no DRM resources\n");
+        fprintf(stderr, "panel-lease: no DRM resources\n");
         return 1;
     }
     const char* top = getenv("BANANA_TOP") ? getenv("BANANA_TOP") : "DSI-2";
     const char* bottom = getenv("BANANA_BOTTOM") ? getenv("BANANA_BOTTOM") : "DSI-1";
     uint32_t taken = 0;
-    const int t = Lease(fd, res, top, &taken, "COTM_LEASE_TOP");
-    const int b = Lease(fd, res, bottom, &taken, "COTM_LEASE_BOTTOM");
+    const int t = Lease(fd, res, top, &taken, "PANEL_LEASE_TOP");
+    const int b = Lease(fd, res, bottom, &taken, "PANEL_LEASE_BOTTOM");
     drmModeFreeResources(res);
     if (t < 0 || b < 0)
         return 1;
     char v[16];
     snprintf(v, sizeof v, "%d", fd);
-    setenv("COTM_LEASE_MASTER", v, 1);
+    setenv("PANEL_LEASE_MASTER", v, 1);
     execvp(argv[1], argv + 1);
-    perror("cotm-lease: exec");
+    perror("panel-lease: exec");
     return 127;
 }

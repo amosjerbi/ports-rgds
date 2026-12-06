@@ -56,3 +56,6 @@ companion window has the focus (the app then answers slowly); `swaymsg '[app_id=
 * The attract-mode demos on the title screen load their own equipment into the same memory, so the app shows those values until you load a file.
 * Which bit is which upgrade was checked against the game's status screen for most bits; the rest follow the list order there.
 * Difficulty, item percentage and boss progress are not shown yet.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Metroid Fusion Companion**), RetroArch and `mf-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

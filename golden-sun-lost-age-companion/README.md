@@ -51,3 +51,6 @@ against it. Set `GSL_TEST_TAPS="ms,x,y;..."` to inject taps through the real tap
 * Djinn names for Mars #16 to #18 are not confirmed yet and show as placeholders; the other 69 follow the game's known order (Echo checked in the running game).
 * The active party is read from the list the game keeps next to the save header; it may lag behind a party change until the game refreshes it.
 * A Djinn counts as "set" when its set bit is on; the game's recovery countdown after battle is not shown separately.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Golden Sun The Lost Age Companion**), RetroArch and `gsl-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

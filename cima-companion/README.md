@@ -27,3 +27,6 @@ WRAPPER=1 ./deploy.sh       # installs to /storage/roms/ports/cima-companion and
 ```
 `gba-launch` is the shared wrapper in `/storage/roms/ports/tmc-rgds/` (backup `gba-launch.bak-cima`; `bak-dd` is the version
 before the CIMA branch). The ROM is not included.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**CIMA The Enemy Companion**), RetroArch and `cima-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

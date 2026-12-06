@@ -1,0 +1,16 @@
+# repo folder (fields tab-separated; "-" for none)	folder on the card (roms/ports/...)	program	title (Ports entry: "<title> Companion")	file-name pattern	header codes	network gamepad	note for the README (optional)
+aria-of-sorrow-companion	aos-companion	aos-bottom	Aria of Sorrow	*Aria of Sorrow*	A2CE	1
+cima-companion	cima-companion	cima-bottom	CIMA The Enemy	*CIMA*	BCME	0
+circle-of-the-moon-companion	cotm-companion	cotm-bottom	Circle of the Moon	*Circle of the Moon*	AAME	0
+drill-dozer-companion	dd-companion	dd-bottom	Drill Dozer	*Drill Dozer*	V49E	0
+ffta-companion	ffta-companion	ffta-bottom	Final Fantasy Tactics Advance	*Final Fantasy Tactics Advance*	AFXE	0
+four-swords-solo-companion	fs-companion	fs-bottom	Four Swords Solo	*Four Swords Solo*	-	0	The ROM must be your own USA copy (AZLE) patched with ../fourswords_solo.ips, its file name containing "Four Swords Solo".
+fusion-companion	mf-companion	mf-bottom	Metroid Fusion	*Metroid Fusion*	AMTE	1
+golden-sun-companion	gs-companion	gs-bottom	Golden Sun	*Golden Sun (*	AGSE	1
+golden-sun-lost-age-companion	gsl-companion	gsl-bottom	Golden Sun The Lost Age	*The Lost Age*	AGFE	1
+harmony-of-dissonance-companion	hod-companion	hod-bottom	Harmony of Dissonance	*Harmony of Dissonance*	ACHE	1
+mother-3-companion	m3-companion	m3-bottom	Mother 3	*Mother 3*	A3UJ	1
+pokemon-emerald-companion	pe-companion	pe-bottom	Pokemon Emerald	*Emerald Version*	BPEE	0
+shining-soul-2-companion	ss2-companion	ss2-bottom	Shining Soul II	*Shining Soul II*	AU2E	1
+sword-mana-companion	som-companion	som-bottom	Sword of Mana	*Sword of Mana*	AVSE	1
+zero-mission-companion	zm-companion	zm-bottom	Metroid Zero Mission	*Zero Mission*	BMXE	1
