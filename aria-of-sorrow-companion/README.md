@@ -60,3 +60,6 @@ Set `AOS_TEST_TAPS="ms,x,y;..."` to inject taps through the real tap handler.
 * It needs RetroArch's `network_remote_enable` + `network_remote_enable_user_p1` (`gba-launch` turns them on for the session and off again afterwards). The test patterns written into the explored-room flags are always put back.
 * The live map reads the explored-room flags (`0x020000C4`, `0x020001FC`) a few times a second. There is no position marker yet.
 * Reads are batched in 8 KB chunks (`ra_client.c`) because RetroArch answers one network request per frame.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Aria of Sorrow Companion**), RetroArch and `aos-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

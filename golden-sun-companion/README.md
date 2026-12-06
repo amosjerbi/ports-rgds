@@ -49,3 +49,6 @@ companion window has the focus; `swaymsg '[app_id="com.libretro.RetroArch"] focu
 * USA/Europe ROM only (`AGSE`); *The Lost Age* is a different game and is not matched. Writes go to the running game's RAM; nothing is saved until the game itself saves.
 * A Djinn counts as "set" when its set bit is on; the game's recovery countdown after battle is not shown separately.
 * The party order is the game's party order; characters that have not joined yet show as empty and the app waits for a loaded game.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Golden Sun Companion**), RetroArch and `gs-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

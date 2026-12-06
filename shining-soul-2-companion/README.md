@@ -41,3 +41,6 @@ player 1.
 ![Both handhelds in the same field](netplay/screenshots/two-handhelds.png)
 
 Setup, play and rebuild steps are in [`netplay/README.md`](netplay/README.md).
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Shining Soul II Companion**), RetroArch and `ss2-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

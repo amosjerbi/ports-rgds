@@ -59,3 +59,6 @@ Set `HOD_TEST_TAPS="ms,x,y;..."` to inject taps through the real tap handler.
 * Not verified: whip attachments are always listed (no ownership flags found); relic ownership and spell book ownership bits were
   inferred from this save; weakness/resistance bits other than Fire (1) and Thunder (4) are labelled by guess (Ice, Wind, Holy, ...).
 * Relic switches and whip attachments do not recompute stats (the game does that itself); equipment changes do.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Harmony of Dissonance Companion**), RetroArch and `hod-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

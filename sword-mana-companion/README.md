@@ -33,3 +33,6 @@ Not mapped: partner level, character names, weapon and spirit levels, key items,
 WRAPPER=1 ./deploy.sh       # installs to /storage/roms/ports/som-companion and adds the Sword of Mana branch to gba-launch
 ```
 `gba-launch` is the shared wrapper in `/storage/roms/ports/tmc-rgds/` (backup `gba-launch.bak-som`). ROM and save are not included.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Sword of Mana Companion**), RetroArch and `som-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

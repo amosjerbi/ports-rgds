@@ -26,3 +26,6 @@ interface (port 55355). Read-only.
 WRAPPER=1 ./deploy.sh       # installs to /storage/roms/ports/pe-companion and adds the Emerald branch to gba-launch
 ```
 `gba-launch` is the shared wrapper in `/storage/roms/ports/tmc-rgds/` (backup `gba-launch.bak-pe`). The ROM and save are not included.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Pokemon Emerald Companion**), RetroArch and `pe-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

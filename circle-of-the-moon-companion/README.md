@@ -38,7 +38,7 @@ item descriptions `0x08395583`, DSS combination effects `0x083940D5`, card lore 
 
 ## Build / install
 ```sh
-./build.sh                         # arm64 Debian trixie container (needs Docker/colima) -> build/cotm-bottom, build/cotm-lease
+./build.sh                         # arm64 Debian trixie container (needs Docker/colima) -> build/cotm-bottom
 DEVICE=192.168.0.105 ./deploy.sh   # copies cotm-bottom, gba-launch and the device's DejaVuSans.ttf to /storage/roms/ports/cotm-companion/
 WRAPPER=1 DEVICE=192.168.0.105 ./deploy.sh   # also installs gba-launch as the wrapper EmulationStation calls
 ```
@@ -47,7 +47,7 @@ EmulationStation's `gba` system already calls `/storage/roms/ports/tmc-rgds/gba-
 still go through their own branches / the stock launcher. Create an empty `/storage/roms/ports/cotm-companion/no-companion` file to get plain mGBA.
 
 ## BananaOS
-On BananaOS the companion runs from the Ports shelf, with RetroArch and `cotm-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/).
+On BananaOS the companion runs from the Ports shelf, with RetroArch and `cotm-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).
 
 ## QA on the device
 `qa/launch_like_es.sh` launches the game through the wrapper with EmulationStation's environment; `qa/touchd.py` is a virtual

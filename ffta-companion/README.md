@@ -35,3 +35,6 @@ DEVICE=192.168.0.105 ./deploy.sh   # copies ffta-bottom, gba-launch and the devi
 ```
 Then add the Final Fantasy Tactics Advance branch of `gba-launch` to the wrapper you already use (or point the `gba` system's `<command>` at it).
 Other games still go through the stock launcher.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Final Fantasy Tactics Advance Companion**), RetroArch and `ffta-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

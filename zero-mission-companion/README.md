@@ -54,3 +54,6 @@ companion window has the focus; `swaymsg '[app_id="com.libretro.RetroArch"] focu
 * USA ROM only (`BMXE`). Writes go to the running game's RAM; nothing is saved until the game itself saves.
 * The beam / suit bit order is the one from the Zero Mission decompilation; the ON/OFF writes were checked in the game for the beams byte.
 * Difficulty, item percentage and boss progress are not shown yet.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Metroid Zero Mission Companion**), RetroArch and `zm-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

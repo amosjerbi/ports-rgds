@@ -41,3 +41,6 @@ link handshakes with the game's own packets, and builds each fake player's key h
 * `./build.sh` (Docker, arm64), then `./deploy.sh`. The device's `gba-launch` wrapper (included) needs a branch matching
   `*"Four Swords Solo"*` that starts `fs-bottom` and enables `network_cmd_enable` for the session.
 * No ROMs or saves are included.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Four Swords Solo Companion**), RetroArch and `fs-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).

@@ -47,3 +47,6 @@ the descriptions at `0x08CFE368 + 2 entries`; `src/m3_items.h` is generated from
 `./build.sh` (Docker, arm64) then `./deploy.sh`; `WRAPPER=1 ./deploy.sh` also installs this folder's `gba-launch` (the
 master wrapper with every companion's branch, old one kept as `gba-launch.bak-m3`). RetroArch's network command and gamepad
 ports are enabled only while the game runs.
+
+## BananaOS
+On BananaOS it runs from the Ports shelf (**Mother 3 Companion**), RetroArch and `m3-bottom` each on one panel through DRM leases: see [`bananaos/`](bananaos/) (the package) and [`../bananaos/`](../bananaos/) (how it works, shared by every GBA companion).
