@@ -1,0 +1,3 @@
+# build output (the generated scene data and the ROM)
+build/
+.DS_Store
