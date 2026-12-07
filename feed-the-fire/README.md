@@ -15,13 +15,16 @@ built from a Blockbench model.
   toss it in, or drag and flick it upward to aim. The fairy refills the fire to full.
   Things come back a moment after they burn.
 
+**Play it:** copy [`feedthefire.nds`](feedthefire.nds) to your device (on the RG DS: `/storage/roms/nds/`)
+or open it in melonDS / DraStic.
+
 Controls: stylus, or D-pad to pick + A to toss. SELECT turns the sound off and on.
 Runs at 60 fps in melonDS and on the RG DS (ROCKNIX).
 
 ## Build
 
 ```
-make            # build/feedthefire.nds
+make            # build/feedthefire.nds (copy it over feedthefire.nds here to update the prebuilt ROM)
 make run        # open it in melonDS
 make push       # copy it to the RG DS: /storage/roms/nds/
 make DEMO=1     # attract mode: tosses something every couple of seconds
