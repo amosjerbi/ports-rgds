@@ -150,7 +150,7 @@ def face_normal(pts):
     return norm(n)
 
 def add_static(pts, uvs=None, tex=None, color=(1, 1, 1), mode='lit', nrms=None, closed=False, alpha=31):
-    """mode: lit (fire/fill/mantel light), glow (lit + log ember glow), basic (unlit)"""
+    """mode: lit (fire/fill/mantel light), glow (lit + log ember glow), basic (unlit), decor (own colour, dimmed with the fire)"""
     if outside_view(pts): return
     fn = face_normal(pts)
     facing = dot(fn, sub(CAM, pts[0])) > 0
@@ -282,6 +282,18 @@ mt = json.load(open(SRC / 'mantel.json'))
 beam_wood = TEX.add('beam_wood', dataurl(mt['wood']))
 beam_front = TEX.add('beam_front', dataurl(mt['front']))
 add_box(Xf.of((0, MANTEL_TOP - 7, -7.5)), 150, 14, 33, [beam_wood, beam_wood, beam_wood, beam_wood, beam_front, beam_wood])
+
+def stockings():
+    """three socks hung from the front of the mantel beam, toes pointing the same way, between the ivy and above the arch"""
+    white = rgb(0xffffff)
+    for x, col, sw in ((-36, rgb(0xff5050), .06), (0, rgb(0x58c050), -.04), (36, rgb(0xff5050), .05)):
+        k = 2.2
+        base = Xf.of((x, MANTEL_TOP - 14 - 5.8 * k, 10.6), (0, 0, sw), (k, k, k))   # cuff top just under the beam
+        for (w, h, d), pos, c in (((3, 6, 2.2), (0, 1.5, 0), col), ((3.3, 1.6, 2.5), (0, 5, 0), white), ((3, 1.2, 2.25), (0, 2, 0), white),
+                                  ((5, 2.6, 2.2), (1, -2.4, 0), col), ((1.4, 2.7, 2.3), (3.2, -2.4, 0), white), ((1.2, 2.7, 2.3), (-1.1, -2.4, 0), white)):
+            add_box(base * Xf.of(pos), w, h, d, None, color=c)
+        # the loop it hangs from
+        add_box(base * Xf.of((-1, 6.4, 0)), .5, 1.6, .5, None, color=rgb(0x3a2416))
 
 def bbox(pts):
     xs, ys, zs = zip(*pts)
@@ -456,6 +468,104 @@ def ivy(pts):
         p = at(i / steps); side = 1 if i % 2 else -1
         leaf(Xf(), p[0], p[1], p[2] + .4, rnd(3.6, 5.4), 0, -.25, side * rnd(1.7, 2.5), .75)
 
+def shade_box(xf, w, h, d, col, mode='lit'):
+    for pts, uvs in box_faces(w, h, d):
+        add_static([xf.p(v) for v in pts], None, None, rgb(col) if isinstance(col, int) else col, mode, closed=True)
+
+def wall_lantern(x, y, z):
+    """an iron lantern hanging off a bracket, with a warm glow inside"""
+    iron = 0x2a2a30
+    shade_box(Xf.of((x + 3, y + 9, z - 1)), 7, 1, 1, iron)              # bracket arm
+    shade_box(Xf.of((x + 6, y + 7.5, z - 1)), .6, 3, .6, iron)          # hook
+    shade_box(Xf.of((x + 6, y, z)), 6, 9, 6, (1, .78, .4), 'basic')     # the glow
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            shade_box(Xf.of((x + 6 + sx * 3, y, z + sz * 3)), .8, 9.4, .8, iron)   # corner posts
+    shade_box(Xf.of((x + 6, y - 5, z)), 7.4, 1.2, 7.4, iron)            # base
+    put(outward(lathe([(0, 0), (5.4, 0), (0, 4)], 4), (0, 1, 0)), Xf.of((x + 6, y + 4.6, z), (0, math.pi / 4, 0)), rgb(iron))   # roof
+
+def wall_torch(x, y, z, s=1):
+    """an iron sconce with a burning torch"""
+    S = Xf.of((x, y, z)) * Xf.of(scale=(s, s, s)) * Xf.of((-x, -y, -z))
+    iron = 0x2a2a30
+    shade_box(S * Xf.of((x, y - 4, z - 2)), 2.4, 9, 1.2, iron)               # wall plate
+    shade_box(S * Xf.of((x - 1, y, z + 1.5), (0, 0, .25)), 1.6, 9, 1.6, rgb(0x5a3a22))   # torch stick
+    put(outward(cylinder(2.6, 1.6, 2.6, 6)), S * Xf.of((x - 2.2, y + 4.6, z + 1.5)), rgb(iron))   # cup
+    for w, h, col in ((3.6, 8, 0xff8a2a), (2.2, 5.5, 0xffd84a)):         # flame: two layered diamonds
+        q = [(0, h, 0), (-w / 2, h * .35, 0), (0, 0, 0), (w / 2, h * .35, 0)]
+        add_static([S.p(add(v, (x - 2.2, y + 5.6, z + 2 + (h < 7) * .3))) for v in q], None, None, rgb(col), 'basic')
+
+def banner(x, top, z, cloth, trim):
+    """a hanging pennant: rod with gold knobs, gold border, pointed foot with a fringe, flame emblem"""
+    w, h, tip = 14, 20, 6
+    z1, z2, z3 = z + .1, z + .2, z + .3
+    shade_box(Xf.of((x, top + .9, z + .4)), w + 3, 1.1, 1.1, 0x6a4424)                 # rod
+    for sx in (-1, 1): shade_box(Xf.of((x + sx * (w / 2 + 2), top + .9, z + .4)), 1.8, 1.8, 1.8, trim)   # knobs
+    for sx in (-1, 1): add_static([(x + sx * 1.5, top + 1.4, z + .2), (x, top + 4.5, z + .2), (x + sx * .9, top + 1.4, z + .2)][::sx], None, None, rgb(0x6a4424))  # cord
+    L, R, B = x - w / 2, x + w / 2, top - h
+    add_static([(L, top, z), (L, B, z), (R, B, z), (R, top, z)], None, None, rgb(cloth))
+    add_static([(L, B, z), (x, B - tip, z), (R, B, z)], None, None, rgb(cloth))
+    b = 1.1   # gold border down both sides and along the pointed foot
+    add_static([(L, top, z1), (L, B, z1), (L + b, B, z1), (L + b, top, z1)], None, None, rgb(trim))
+    add_static([(R - b, top, z1), (R - b, B, z1), (R, B, z1), (R, top, z1)], None, None, rgb(trim))
+    add_static([(L, B, z1), (x, B - tip, z1), (x, B - tip + b * 1.4, z1), (L + b, B + .2, z1)], None, None, rgb(trim))
+    add_static([(x, B - tip + b * 1.4, z1), (x, B - tip, z1), (R, B, z1), (R - b, B + .2, z1)], None, None, rgb(trim))
+    add_static([(L, top, z1), (L, top - 1.2, z1), (R, top - 1.2, z1), (R, top, z1)], None, None, rgb(trim))
+    for i in range(9):   # fringe hanging off the foot
+        t = i / 8; px = L + (R - L) * t; py = B - tip * (1 - abs(2 * t - 1))
+        add_static([(px - .6, py, z2), (px, py - 2, z2), (px + .6, py, z2)], None, None, rgb(trim))
+    cy = top - h * .45                                                                # flame emblem
+    for s_, col, zz in ((1, trim, z2), (.55, 0xfff1d6, z3)):
+        add_static([(x, cy + 5.5 * s_, zz), (x - 3.2 * s_, cy - .8 * s_, zz), (x, cy - 4.4 * s_, zz), (x + 3.2 * s_, cy - .8 * s_, zz)], None, None, rgb(col))
+    for sx in (-1, 1):                                                                # little wings of scrollwork under it
+        add_static([(x + sx * 1.5, cy - 5.6, z2), (x + sx * 5, cy - 4.6, z2), (x + sx * 5.2, cy - 5.4, z2), (x + sx * 1.5, cy - 6.4, z2)][::sx], None, None, rgb(trim))
+
+def present(pos, size, yaw, box_col, ribbon_col):
+    """a wrapped box: ribbon round both ways and a bow on top. Shaded by hand (unlit) so it reads in the dark corner."""
+    w, h, d = size
+    xf = Xf.of((pos[0], pos[1] + h / 2, pos[2]), (0, yaw, 0))
+    sun = norm((-.35, .85, .55))
+    def shaded(polys, x, col):
+        for q, uv in outward(polys):
+            P = [x.p(v) for v in q]
+            k = .5 + .5 * max(0, dot(face_normal(P), sun))
+            add_static(P, None, None, tuple(c * k for c in rgb(col)), 'decor', closed=True)
+    shaded(box_faces(w, h, d), xf, box_col)
+    rw = min(w, d) * .16
+    shaded(box_faces(w + .2, h + .2, rw), xf, ribbon_col)
+    shaded(box_faces(rw, h + .2, d + .2), xf, ribbon_col)
+    for side in (-1, 1):   # bow loops
+        shaded(box_faces(rw * 1.6, rw * 1.1, rw * 2.2), xf * Xf.of((side * rw * 1.1, h / 2 + rw * .5, 0), (0, 0, side * .6)), ribbon_col)
+
+def presents():
+    """a little pile under the Christmas tree, around its pot"""
+    present((63, HEARTH, 16), (13, 9.5, 11), .3, 0xd84040, 0xffd84a)
+    present((92, HEARTH, 16), (9.5, 8.5, 9), -.4, 0x4fae46, 0xe03a3a)
+    present((78, HEARTH, 21.5), (9, 6.5, 6), .12, 0xf6efe2, 0x3f8a3a)
+    present((63, HEARTH + 9.5, 16), (7, 5, 6.5), -.3, 0xf0c040, 0xd03a3a)
+
+def christmas_tree(pot_xf, soil_y, s=1.5):
+    """in the right-hand pot: three stacked tiers, a few baubles and a star (laid out at 1x from y=14, then scaled by s)"""
+    g = pot_xf * Xf.of((0, soil_y, 0)) * Xf.of(scale=(s, s, s)) * Xf.of((0, -14, 0))
+    tiers = [(14, 11, 16, 0x2f6e34), (25, 8.5, 14, 0x3f8a3a), (35, 6, 12, 0x2f6e34)]   # base y, radius, height, colour
+    put(outward(cylinder(1.2, 1.4, 3, 6)), g * Xf.of((0, 14.5, 0)), rgb(0x5a3a22))       # trunk above the soil
+    for y, r, h, col in tiers:
+        put(outward(lathe([(0, 0), (r, 0), (0, h)], 9), (0, h / 3, 0)), g * Xf.of((0, y, 0), (0, y * .07, 0)), rgb(col))
+    baubles = [(0xe03a3a, 0, .92, 1), (0xffd84a, 0, .05, 1), (0xffffff, 0, .78, 2), (0xe03a3a, 0, .18, 2), (0xffd84a, 0, .97, 3),
+               (0xffd84a, 1, .88, 1), (0xe03a3a, 1, .1, 1), (0xffffff, 1, .0, 2), (0xe03a3a, 2, .92, 1), (0xffffff, 2, .1, 1)]
+    for col, ti, a, k in baubles:
+        y, r, h, _ = tiers[ti]
+        t = .18 + .22 * k                          # how far up the tier
+        ang = (a - .5) * 1.9                       # spread over the side facing the room
+        rr = r * (1 - t) + .5
+        c = (rr * math.sin(ang), y + t * h, rr * math.cos(ang) + 1.2)
+        put(outward(box_faces(2.3, 2.3, 2.3)), g * Xf.of(c, (.6, ang, .6)), rgb(col), mode='decor')   # bright, but only while the fire is
+    top = tiers[-1][0] + tiers[-1][2] + 1.2
+    for rot in (0, math.pi / 4):                   # a glowing star: two crossed diamonds
+        q = [(0, top + 2.4, 0), (-1.6, top, 0), (0, top - 2.4, 0), (1.6, top, 0)]
+        xf = g * Xf.of((0, top, .4), (0, 0, rot)) * Xf.of((0, -top, 0))
+        add_static([xf.p(v) for v in q], None, None, rgb(0xffd84a), 'decor')
+
 def plants():
     fern = pot(-104, HEARTH, 4, 8, 13)
     for i in range(26):
@@ -470,7 +580,11 @@ def plants():
     for i in range(9): leaf(small, 0, 6.8, 0, rnd(5, 8), i / 9 * math.pi * 2, rnd(.6, 1.2), 0, .6)
     ivy([[58, MANTEL_TOP + 6, 0], [61, MANTEL_TOP + 2, 9.5], [63, 100, 10.5], [60, 90, 10.5], [64, 80, 10]])
     ivy([[53, MANTEL_TOP + 6, 0], [52, MANTEL_TOP + 1, 9.5], [50, 102, 10.5]])
-plants()
+# plants()
+# wall_lantern(-101, 70, -3)
+# wall_torch(97, 62, -12, 1.8)
+banner(-77, 84, -18.3, 0x3a4c94, 0xe0b048)
+banner(77, 84, -18.3, 0x3a4c94, 0xe0b048)
 
 # ------------------------------------------------------------------ throwable things (drawn with the DS's own lights)
 ITEMS = {}       # type -> dict(parts=[...], r=radius, home=(x,y,z) or None)
@@ -577,6 +691,349 @@ def make_glb_item(name, size, texsize=64, rot=(0, 0, 0)):
         item_part(parts, polys, tex, col, cull='none' if part['double'] else 'back')
     return dict(parts=parts, r=(hi[1] - lo[1]) * k / 2)
 
+# ---- more throwables: small original props, flat shaded like the plants
+def solid(parts, polys, xf, color, tex=None, lit=True, cull='back'):
+    item_part(parts, [([xf.p(p) for p in q], uv) for q, uv in polys], tex, color, lit=lit, cull=cull)
+def boxp(w, h, d): return box_faces(w, h, d)
+def lathep(prof, segs, mid=0): return outward(lathe(prof, segs), (0, mid, 0))
+
+def make_pinecone():
+    parts = []
+    prof = [(0, -5.6), (2.2, -5), (1.6, -4.1), (3.2, -3), (2.2, -2), (3.6, -.8), (2.4, .2), (3.4, 1.4), (2, 2.4), (2.6, 3.4), (1, 4.4), (0, 5)]
+    solid(parts, lathep(prof, 7), Xf.of(rot=(0, 0, math.pi / 2)), rgb(0x7a4a2a))
+    return dict(parts=parts, r=3.4)
+
+def make_acorn():
+    parts = []
+    solid(parts, lathep([(0, -3.2), (1.6, -2.6), (2.4, -1), (2.4, .6), (0, .6)], 7, -1), Xf(), rgb(0xb98042))
+    solid(parts, lathep([(0, .2), (2.7, .4), (2.6, 1.4), (1.4, 2.2), (0, 2.3)], 7, 1.2), Xf(), rgb(0x6b4a2a))
+    solid(parts, boxp(.5, 1.4, .5), Xf.of((0, 2.9, 0)), rgb(0x4a3020))
+    return dict(parts=parts, r=2.6)
+
+def make_apple():
+    parts = []
+    prof = [(0, -3.4), (2.2, -3.1), (3.6, -1.6), (3.9, .3), (3.3, 2.2), (1.4, 3.1), (0, 2.5)]
+    solid(parts, lathep(prof, 8), Xf(), rgb(0xc8302a))
+    solid(parts, boxp(.45, 2, .45), Xf.of((0, 3.2, 0), (0, 0, .25)), rgb(0x4a3020))
+    solid(parts, [([(0, 0, 0), (1.2, .5, .2), (2.6, 0, 0), (1.2, -.4, -.2)], [(0, 0)] * 4)], Xf.of((.3, 3.6, 0), (0, .4, .3)), rgb(0x4b9a3c), cull='none')
+    return dict(parts=parts, r=3.4)
+
+def make_candle():
+    parts = []
+    solid(parts, outward(cylinder(1.6, 1.7, 9, 8)), Xf(), rgb(0xf1e6c8))
+    solid(parts, outward(cylinder(1.75, 1.75, .6, 8)), Xf.of((0, 4.2, 0)), rgb(0xe2cf9e))
+    solid(parts, boxp(.3, 1.2, .3), Xf.of((0, 5, 0)), rgb(0x201810))
+    solid(parts, [([(-.6, 5.6, 0), (0, 5.3, 0), (.6, 5.6, 0), (0, 7.4, 0)], [(0, 0)] * 4)], Xf(), rgb(0xffb347), lit=False, cull='none')
+    return dict(parts=parts, r=4.5)
+
+def make_book():
+    parts = []
+    cover = rgb(0x8a2a3a)
+    solid(parts, boxp(9, .5, 12), Xf.of((0, -1, 0)), cover)
+    solid(parts, boxp(9, .5, 12), Xf.of((0, 1, 0)), cover)
+    solid(parts, boxp(.6, 2.5, 12), Xf.of((-4.5, 0, 0)), cover)
+    solid(parts, boxp(8.4, 1.5, 11.4), Xf.of((.1, 0, 0)), rgb(0xf3e6c4))
+    solid(parts, boxp(9.1, .55, 1), Xf.of((0, 1.05, -3)), rgb(0xffb347))
+    return dict(parts=parts, r=1.25)
+
+def make_mushroom():
+    parts = []
+    solid(parts, outward(cylinder(1.1, 1.5, 4, 6)), Xf.of((0, -1, 0)), rgb(0xefe2c6))
+    solid(parts, lathep([(0, .8), (3.9, .8), (3.8, 1.6), (2.8, 3), (0, 3.6)], 8, 1.5), Xf(), rgb(0xd0402e))
+    for a, y in ((0, 2.7), (2.1, 2.3), (4.2, 2.3), (1, 1.6), (3.2, 1.6), (5.3, 1.6)):
+        rr = 2.2 if y > 2.5 else 3.3
+        c = (rr * math.sin(a), y, rr * math.cos(a)); n = norm((c[0], 1.4 if y > 2.5 else .6, c[2]))
+        u = norm(cross(n, (0, 1, 0)) if abs(n[1]) < .95 else (1, 0, 0)); v = cross(n, u); s = .5
+        q = [add(add(c, mul(n, .12)), add(mul(u, s * math.cos(t)), mul(v, s * math.sin(t)))) for t in (0, 1.57, 3.14, 4.71)]
+        solid(parts, [(q, [(0, 0)] * 4)], Xf(), rgb(0xfff1d6), lit=False, cull='none')
+    return dict(parts=parts, r=2.4)
+
+def make_marshmallow():
+    parts = []
+    solid(parts, boxp(9, .6, .6), Xf.of((-2.5, 0, 0)), rgb(0x8a5a30))
+    solid(parts, outward(cylinder(2.3, 2.3, 3.6, 8)), Xf.of((3.6, 0, 0), (0, 0, math.pi / 2)), rgb(0xfbe9ee))
+    solid(parts, outward(cylinder(2.35, 2.35, 1, 8)), Xf.of((5.2, 0, 0), (0, 0, math.pi / 2)), rgb(0xd9a066))   # toasted end
+    return dict(parts=parts, r=2.3)
+
+def make_crate():
+    parts = []
+    wood = bbtex_by('dark_wood')
+    solid(parts, boxp(8, 8, 8), Xf(), (1, 1, 1), tex=wood)
+    for y in (-3.6, 3.6):
+        solid(parts, boxp(8.3, .9, 8.3), Xf.of((0, y, 0)), rgb(0x5a3a22))
+    return dict(parts=parts, r=4)
+
+def make_sock():
+    parts = []
+    red, white = rgb(0xc04848), rgb(0xf6efe2)
+    solid(parts, boxp(3, 6, 2.2), Xf.of((0, 1.5, 0)), red)
+    solid(parts, boxp(3.3, 1.6, 2.5), Xf.of((0, 5, 0)), white)
+    solid(parts, boxp(3, 1.2, 2.25), Xf.of((0, 2, 0)), white)
+    solid(parts, boxp(5, 2.6, 2.2), Xf.of((1, -2.4, 0)), red)
+    solid(parts, boxp(1.4, 2.7, 2.3), Xf.of((3.2, -2.4, 0)), white)
+    return dict(parts=parts, r=3.7)
+
+def make_scroll():
+    parts = []
+    solid(parts, outward(cylinder(1.5, 1.5, 10, 8)), Xf.of(rot=(0, 0, math.pi / 2)), rgb(0xe9d8a6))
+    for x in (-5.4, 5.4):
+        solid(parts, outward(cylinder(1.9, 1.9, .8, 8)), Xf.of((x, 0, 0), (0, 0, math.pi / 2)), rgb(0x6b4a2a))
+    solid(parts, outward(cylinder(1.62, 1.62, 1.2, 8)), Xf.of(rot=(0, 0, math.pi / 2)), rgb(0xb8323a))
+    return dict(parts=parts, r=1.9)
+
+def make_potato():
+    """a lumpy russet: a squashed sphere with its vertices nudged, and a few dark eyes"""
+    parts = []
+    rng = random.Random(11)
+    bumps = {}
+    def lump(p):
+        k = (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+        if k not in bumps: bumps[k] = 1 + (rng.random() - .5) * .22
+        return mul(p, bumps[k])
+    body = [([lump(p) for p in q], uv) for q, uv in sphere(3, 8, 6)]
+    xf = Xf.of(scale=(1.65, 1.0, 1.15))
+    solid(parts, outward(body), xf, rgb(0xb08850))
+    eyes = []
+    for a, y in ((.4, .9), (1.9, -.6), (3.3, 1.3), (4.6, .2), (5.6, -1.1)):
+        c = (3 * math.sin(a) * math.sqrt(max(0, 1 - (y / 3) ** 2)), y, 3 * math.cos(a) * math.sqrt(max(0, 1 - (y / 3) ** 2)))
+        n = norm(c); u = norm(cross(n, (0, 1, 0))); v = cross(n, u); s = .32
+        eyes.append(([xf.p(add(mul(n, 3.25), add(mul(u, s * math.cos(t)), mul(v, s * math.sin(t))))) for t in (0, 1.57, 3.14, 4.71)], [(0, 0)] * 4))
+    item_part(parts, eyes, None, rgb(0x4a3020), lit=False, cull='none')
+    return dict(parts=parts, r=3.1)
+
+def make_guitar():
+    """a small acoustic guitar: figure-eight body (two overlapping bulbs), sound hole, neck, headstock"""
+    parts = []
+    bulbs = [((0, -3.0), 4.6), ((0, 2.6), 3.6)]
+    c0 = (0, -.2)   # inside both bulbs, so the outline fans out cleanly from here
+    def ray(th):
+        dx, dy = math.cos(th), math.sin(th); best = 0
+        for (cx, cy), r in bulbs:
+            ox, oy = c0[0] - cx, c0[1] - cy
+            b = ox * dx + oy * dy; cc = ox * ox + oy * oy - r * r
+            best = max(best, -b + math.sqrt(max(0, b * b - cc)))
+        return (c0[0] + dx * best, c0[1] + dy * best)
+    N = 20
+    ring = [ray(i / N * 2 * math.pi) for i in range(N)]
+    T = 1.1
+    top = [((c0[0], c0[1], T), ring[i] + (T,), ring[(i + 1) % N] + (T,)) for i in range(N)]
+    back = [((c0[0], c0[1], -T), ring[(i + 1) % N] + (-T,), ring[i] + (-T,)) for i in range(N)]
+    sides = [(ring[i] + (T,), ring[i] + (-T,), ring[(i + 1) % N] + (-T,), ring[(i + 1) % N] + (T,)) for i in range(N)]
+    tilt = Xf.of(rot=(0, 0, -.55))
+    fix = lambda polys, ctr: [(list(q), [(0, 0)] * len(q)) for q in polys]
+    solid(parts, outward(fix(top, 0), (0, -.2, 0)), tilt, rgb(0xd9a45a))
+    solid(parts, outward(fix(back, 0), (0, -.2, 0)), tilt, rgb(0x9a5a2c))
+    solid(parts, outward(fix(sides, 0), (0, -.2, 0)), tilt, rgb(0x7a4424))
+    hole = [((1.3 * math.cos(t), 1.3 + 1.3 * math.sin(t), T + .06)) for t in [i / 6 * 2 * math.pi for i in range(6)]]
+    item_part(parts, [([tilt.p(hole[0]), tilt.p(hole[1]), tilt.p(hole[2]), tilt.p(hole[3])], [(0, 0)] * 4),
+                      ([tilt.p(hole[0]), tilt.p(hole[3]), tilt.p(hole[4]), tilt.p(hole[5])], [(0, 0)] * 4)], None, rgb(0x1a1008), lit=False, cull='none')
+    solid(parts, boxp(1.3, 9.5, .9), tilt * Xf.of((0, 10.4, .3)), rgb(0x5a3a22))
+    solid(parts, boxp(1.9, 2.8, .7), tilt * Xf.of((0, 16.4, .2)), rgb(0x3a2416))
+    solid(parts, boxp(2.6, .6, .5), tilt * Xf.of((0, -4.2, T + .2)), rgb(0x3a2416))
+    return dict(parts=parts, r=2.2)
+
+def extrude(outline, ctr, T, cols):
+    """a flat shape (outline fans cleanly from ctr) with thickness 2T; cols = (front, back, side)"""
+    N = len(outline); polys = {'f': [], 'b': [], 's': []}
+    for i in range(N):
+        a, b = outline[i], outline[(i + 1) % N]
+        polys['f'].append(([(ctr[0], ctr[1], T), a + (T,), b + (T,)], [(0, 0)] * 3))
+        polys['b'].append(([(ctr[0], ctr[1], -T), b + (-T,), a + (-T,)], [(0, 0)] * 3))
+        polys['s'].append(([a + (T,), a + (-T,), b + (-T,), b + (T,)], [(0, 0)] * 4))
+    return [(outward(polys[k], (ctr[0], ctr[1], 0)), c) for k, c in zip('fbs', cols)]
+
+def make_gem():
+    parts = []
+    stone = rgb(0x8a8a96)
+    solid(parts, boxp(6, 1.4, 6), Xf.of((0, -5.3, 0)), stone)
+    solid(parts, boxp(3.8, 6, 3.8), Xf.of((0, -1.6, 0)), stone)
+    solid(parts, boxp(5.4, 1.2, 5.4), Xf.of((0, 1.9, 0)), stone)
+    o = [(0, 4.2, 0), (2, 0, 0), (0, 0, 2), (-2, 0, 0), (0, 0, -2), (0, -2.2, 0)]
+    tris = [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 1), (5, 2, 1), (5, 3, 2), (5, 4, 3), (5, 1, 4)]
+    solid(parts, outward([([o[a], o[b], o[c]], [(0, 0)] * 3) for a, b, c in tris]), Xf.of((0, 5, 0), (0, .4, 0)), rgb(0x40e070), lit=False)
+    return dict(parts=parts, r=5.5)
+
+def make_chest(open_=True):
+    """plank chest with gold trim, lid thrown open on a heap of coins"""
+    parts = []
+    wood, dark, gold, gold_d = rgb(0x6a2c14), rgb(0x3a160a), rgb(0xe8b030), rgb(0xa87818)
+    W, H, D = 10, 5.4, 7
+    by = -1.6                                                  # body centre
+    solid(parts, boxp(W, H, D), Xf.of((0, by, 0)), wood)
+    for y in (-1.2, .6):                                        # plank seams on the front and sides
+        solid(parts, boxp(W + .1, .25, D + .1), Xf.of((0, by + y, 0)), dark)
+    for sx in (-1, 1):
+        for sz in (-1, 1):                                      # gold corner posts
+            solid(parts, boxp(1.1, H + .2, 1.1), Xf.of((sx * (W / 2 - .45), by, sz * (D / 2 - .45))), gold)
+        solid(parts, boxp(.9, H + .25, D + .25), Xf.of((sx * 2.4, by, 0)), gold)   # bands round the body
+    solid(parts, boxp(W + .3, .8, D + .3), Xf.of((0, by + H / 2 - .3, 0)), gold)     # top rim
+    solid(parts, boxp(W + .3, .7, D + .3), Xf.of((0, by - H / 2 + .3, 0)), gold_d)   # foot
+    solid(parts, boxp(2.2, 2.4, .5), Xf.of((0, by + .7, D / 2 + .15)), gold)          # lock plate
+    solid(parts, boxp(.5, 1, .2), Xf.of((0, by + .5, D / 2 + .45)), rgb(0x2a1a0a), lit=False)
+    top = by + H / 2
+    if open_:   # coins heaped inside
+        solid(parts, boxp(W - 1.2, .9, D - 1.2), Xf.of((0, top + .1, 0)), gold, lit=False)
+        rnd_ = random.Random(7)
+        for i in range(14):
+            x, z = rnd_.uniform(-3.8, 3.8), rnd_.uniform(-2.6, 2.6)
+            h = .9 - .12 * (abs(x) + abs(z))
+            solid(parts, outward(cylinder(.9, .9, .3, 6)), Xf.of((x, top + .6 + max(0, h), z), (rnd_.uniform(-.5, .5), 0, rnd_.uniform(-.5, .5))),
+                  rgb(0xffd860) if i % 2 else rgb(0xf0b838), lit=False)
+    # the lid: a half-barrel hinged at the back, swung open
+    R = D / 2
+    semi = [(R * math.cos(t), R * math.sin(t)) for t in [i / 6 * math.pi for i in range(7)]]
+    hinge = Xf.of((0, top, -R), (-1.25 if open_ else 0, 0, 0)) * Xf.of((0, 0, R)) * Xf.of(rot=(0, math.pi / 2, 0))
+    def lid_piece(r, T, x, cols):
+        out = [(px * r / R, py * r / R) for px, py in semi]
+        for polys, col in extrude(out, (0, r * .3), T, cols):
+            item_part(parts, [([(hinge * Xf.of((0, 0, x))).p(v) for v in q], uv) for q, uv in polys], None, col)
+    lid_piece(R, W / 2, 0, (wood, wood, wood))
+    for x in (-2.4, 2.4): lid_piece(R + .25, .45, x, (gold, gold, gold))
+    for x in (-W / 2 + .45, W / 2 - .45): lid_piece(R + .2, .55, x, (gold, gold, gold))
+    return dict(parts=parts, r=3.5)
+
+def make_crystal():
+    """a long hexagonal green crystal with a raised front table and bevelled edges"""
+    parts = []
+    O = [(0, 5.6), (2.7, 2.7), (2.7, -2.7), (0, -5.6), (-2.7, -2.7), (-2.7, 2.7)]
+    I = [(x * .5, y * .62) for x, y in O]
+    light = norm((-.4, .6, .7))
+    def facet(P, base):
+        n = face_normal(P)
+        n = n if n[2] >= 0 else tuple(-v for v in n)
+        k = .6 + .4 * max(0, dot(n, light)) + (.2 if n[2] > .99 else 0)
+        c = tuple(min(1, v * k) for v in base)
+        item_part(parts, [(P, [(0, 0)] * len(P))], None, c, lit=False)
+    g = rgb(0x30d050)
+    for zs in (1, -1):
+        Iz = [(x, y, 1.5 * zs) for x, y in I]
+        ring = [(x, y, 0) for x, y in O]
+        table = Iz if zs > 0 else Iz[::-1]
+        facet(table[:4], g); facet([table[0], table[3], table[4], table[5]], g)
+        for i in range(6):
+            j = (i + 1) % 6
+            q = [ring[i], ring[j], Iz[j], Iz[i]]
+            facet(q[::-1] if zs > 0 else q, g)
+    return dict(parts=parts, r=5.6)
+
+def make_pot():
+    """a clay pot: round belly, narrow neck, flared lip, and a painted band of zigzag triangles"""
+    parts = []
+    clay, dark, paint = rgb(0xb07040), rgb(0x5a3420), rgb(0xe8c89a)
+    prof = [(0, -4.5), (2.6, -4.5), (3.8, -3), (4.3, -.6), (4, 1.6), (2.9, 3), (2.2, 3.6), (2.3, 4.2), (2.9, 4.7), (0, 4.7)]
+    solid(parts, lathep(prof, 10), Xf(), clay)
+    solid(parts, outward(cylinder(4.33, 4.36, 1.1, 10)), Xf.of((0, -1.6, 0)), dark)       # dark band under the belly
+    solid(parts, outward(cylinder(2.95, 2.95, .5, 10)), Xf.of((0, 4.5, 0)), dark)          # lip
+    N = 7
+    for i in range(N):                                                                    # painted triangles on the shoulder
+        a = (i + .5) / N * 2 * math.pi
+        for y0, y1, r0, r1, up in ((-1.05, 1.5, 4.38, 4.05, True),):
+            w = 1.25
+            ca, sa = math.cos(a), math.sin(a)
+            base = [(sa * r0 - ca * w, y0, ca * r0 + sa * w), (sa * r0 + ca * w, y0, ca * r0 - sa * w)]
+            tip = (sa * r1, y1, ca * r1)
+            if up: tri = [base[0], base[1], tip]
+            else:
+                base = [(sa * r1 - ca * w, y1, ca * r1 + sa * w), (sa * r1 + ca * w, y1, ca * r1 - sa * w)]
+                tri = [base[1], base[0], (sa * r0, y0, ca * r0)]
+            item_part(parts, outward([([tuple(v * 1.02 if k != 1 else v for k, v in enumerate(q)) for q in tri], [(0, 0)] * 3)], (0, (y0 + y1) / 2, 0)), None, paint)
+    return dict(parts=parts, r=4.6)
+
+def make_heart():
+    """a puffy red heart set in a raised pale-blue frame"""
+    parts = []
+    out = [(4.6 * math.sin(t) ** 3, 3.8 * math.cos(t) - 1.5 * math.cos(2 * t) - .6 * math.cos(3 * t) - .3 * math.cos(4 * t))
+           for t in [i / 24 * 2 * math.pi for i in range(24)]]
+    cy = -.4
+    frame, frame_d, red, red_hi = rgb(0xa8e0dc), rgb(0x6aa8a8), rgb(0xe8402e), rgb(0xff7a5a)
+    ring = lambda k: [(x * k, cy + (y - cy) * k) for x, y in out]
+    outer, inner = ring(1), ring(.8)
+    T = 1.1
+    # frame: front rim (between outer and inner outlines), outer wall, back plate
+    rim = [([(a[0], a[1], T), (b[0], b[1], T), (c[0], c[1], T + .2), (d[0], d[1], T + .2)][::-1], [(0, 0)] * 4)
+           for a, b, c, d in [(outer[i], outer[(i + 1) % 24], inner[(i + 1) % 24], inner[i]) for i in range(24)]]
+    item_part(parts, outward(rim, (0, cy, -5)), None, frame)
+    wall = [([outer[i] + (T,), outer[i] + (-T,), outer[(i + 1) % 24] + (-T,), outer[(i + 1) % 24] + (T,)], [(0, 0)] * 4) for i in range(24)]
+    item_part(parts, outward(wall, (0, cy, 0)), None, frame_d)
+    back = [([(0, cy, -T), outer[(i + 1) % 24] + (-T,), outer[i] + (-T,)], [(0, 0)] * 3) for i in range(24)]
+    item_part(parts, outward(back, (0, cy, 0)), None, frame_d)
+    # the heart: domed from the inner outline up to a raised middle
+    mid, top = ring(.45), (0, cy + .3, T + 1.6)
+    dome = [([inner[i] + (T + .2,), inner[(i + 1) % 24] + (T + .2,), mid[(i + 1) % 24] + (T + 1.3,), mid[i] + (T + 1.3,)], [(0, 0)] * 4) for i in range(24)]
+    item_part(parts, outward(dome, (0, cy, 0)), None, red)
+    cap = [([mid[i] + (T + 1.3,), mid[(i + 1) % 24] + (T + 1.3,), top], [(0, 0)] * 3) for i in range(24)]
+    item_part(parts, outward(cap, (0, cy, 0)), None, red_hi)
+    return dict(parts=parts, r=4)
+
+def make_bomb():
+    parts = []
+    solid(parts, outward(sphere(4, 8, 6)), Xf(), rgb(0x22222c))
+    solid(parts, outward(cylinder(1.4, 1.6, 1.4, 6)), Xf.of((0, 4.2, 0)), rgb(0x44444e))
+    solid(parts, boxp(.5, 2.6, .5), Xf.of((.5, 6, 0), (0, 0, -.35)), rgb(0xd8c8a0))
+    solid(parts, [([(-.9, 0, 0), (0, .9, 0), (.9, 0, 0), (0, -.9, 0)], [(0, 0)] * 4)], Xf.of((1.1, 7.4, .3)), rgb(0xffd84a), lit=False, cull='none')
+    return dict(parts=parts, r=4)
+
+def make_wood_shield():
+    parts = []
+    out = [(-4.5, 4.5), (-4.6, 0), (-3.4, -3.6), (0, -6), (3.4, -3.6), (4.6, 0), (4.5, 4.5), (2.2, 5.2), (0, 5.4), (-2.2, 5.2)]
+    for polys, col in extrude(out, (0, 0), .8, (rgb(0x9a6232), rgb(0x6a4020), rgb(0x4a2c16))):
+        item_part(parts, polys, None, col)
+    ring = [(2.6 * math.cos(t), .4 + 2.6 * math.sin(t)) for t in [i / 8 * 2 * math.pi for i in range(8)]]
+    for polys, col in extrude(ring, (0, .4), 1.05, (rgb(0xc07a3a), rgb(0x6a4020), rgb(0x4a2c16))):
+        item_part(parts, polys, None, col)
+    return dict(parts=parts, r=2)
+
+def make_chicken():
+    parts = []
+    white = rgb(0xf6f2ea)
+    solid(parts, outward(sphere(3.2, 7, 5)), Xf.of(scale=(1.25, 1, 1)), white)
+    solid(parts, outward(sphere(1.8, 6, 4)), Xf.of((3, 2.8, 0)), white)
+    solid(parts, boxp(1.8, 1.4, .5), Xf.of((3, 4.8, 0)), rgb(0xe0302a))
+    solid(parts, boxp(1.3, .8, .9), Xf.of((4.9, 2.7, 0)), rgb(0xf0b030))
+    solid(parts, boxp(.7, 1.2, .5), Xf.of((3.9, 1.5, 0)), rgb(0xe0302a))
+    solid(parts, boxp(2.6, 2.2, .8), Xf.of((-3.8, 1.6, 0), (0, 0, .5)), white)
+    for z in (-1, 1): solid(parts, boxp(.5, 2.4, .5), Xf.of((.4, -3.6, z)), rgb(0xf0b030))
+    return dict(parts=parts, r=4.6)
+
+def make_coin():
+    parts = []
+    solid(parts, outward(cylinder(4, 4, 1.2, 10)), Xf.of(rot=(math.pi / 2, 0, 0)), rgb(0xe8b838))
+    star = [((2.6 if i % 2 == 0 else 1.1) * math.sin(i * math.pi / 5), (2.6 if i % 2 == 0 else 1.1) * math.cos(i * math.pi / 5)) for i in range(10)]
+    for polys, col in extrude(star, (0, 0), .75, (rgb(0xfff0a0), rgb(0xfff0a0), rgb(0xb08020))):
+        item_part(parts, polys, None, col)
+    return dict(parts=parts, r=4)
+
+def make_stone():
+    """a rounded standing stone, like a weathered bullet, with a carved ring on its face"""
+    parts = []
+    rnd_ = random.Random(11)
+    prof = [(0, .86), (.25, .95), (1.1, 1), (1.9, .94), (2.4, .76), (2.75, .48), (2.95, .2)]
+    N, S, rx, rz = 10, 3.6, 1.35, .95
+    rings = []
+    for y, k in prof:
+        rings.append([(S * rx * k * math.sin(a) * rnd_.uniform(.94, 1.06), S * (y - 1.5), S * rz * k * math.cos(a) * rnd_.uniform(.94, 1.06))
+                      for a in [i / N * 2 * math.pi for i in range(N)]])
+    polys = []
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(N):
+            j = (i + 1) % N
+            polys.append(([r0[i], r0[j], r1[j], r1[i]], [(0, 0)] * 4))
+    tip, base = (0, S * 1.5, 0), (0, S * -1.5, 0)
+    polys += [([rings[-1][i], rings[-1][(i + 1) % N], tip], [(0, 0)] * 3) for i in range(N)]
+    polys += [([rings[0][(i + 1) % N], rings[0][i], base], [(0, 0)] * 3) for i in range(N)]
+    item_part(parts, outward(polys, (0, 0, 0)), None, rgb(0x8e9098))
+    # carved ring on the front face
+    cz, cy, R0, R1 = S * rz * 1.0 + .05, S * (1.25 - 1.5), 1.5, 1
+    groove = []
+    for i in range(10):
+        a0, a1 = i / 10 * 2 * math.pi, (i + 1) / 10 * 2 * math.pi
+        groove.append(([(R0 * math.sin(a0), cy + R0 * math.cos(a0), cz), (R0 * math.sin(a1), cy + R0 * math.cos(a1), cz),
+                        (R1 * math.sin(a1), cy + R1 * math.cos(a1), cz), (R1 * math.sin(a0), cy + R1 * math.cos(a0), cz)], [(0, 0)] * 4))
+    item_part(parts, outward(groove, (0, cy, 0)), None, rgb(0x3a3c46), cull='none')
+    for x in (-3.2, -1.6, 1.4, 3):   # grass at the foot
+        item_part(parts, [([(x - .6, -5.4, 2.4), (x + .2, -3.4, 2.6), (x + .6, -5.4, 2.4)], [(0, 0)] * 3)], None, rgb(0x4b9a3c), cull='none')
+    return dict(parts=parts, r=5.4)
+
 ITEMS['log'] = make_log()
 ITEMS['twigs'] = make_twigs()
 ITEMS['paper'] = make_paper()
@@ -585,7 +1042,37 @@ ITEMS['pear_spooky'] = make_pear('spooky')
 ITEMS['pear_lying'] = make_pear('lying')
 ITEMS['ocarina'] = make_ocarina()
 ITEMS['deku_mask'] = make_glb_item('deku_mask', 13)
-ITEM_ORDER = ['log', 'twigs', 'fairy', 'paper', 'pear_spooky', 'pear_lying', 'ocarina', 'deku_mask']
+for _n, _f in (('crate', make_crate), ('gem', make_crystal), ('chest', make_chest), ('pot', make_pot), ('heart', make_heart), ('bomb', make_bomb),
+               ('wood_shield', make_wood_shield), ('coin', make_coin), ('stone', make_stone)):
+    ITEMS[_n] = _f()
+ITEM_ORDER = ['log', 'twigs', 'fairy', 'paper', 'pear_spooky', 'pear_lying', 'ocarina', 'deku_mask', 'crate',
+              'gem', 'chest', 'pot', 'heart', 'bomb', 'wood_shield', 'coin', 'stone']
+FUEL = {'log': (.4, 3), 'twigs': (.25, 2), 'fairy': (1, 1.4), 'paper': (.18, 1.1), 'pear_spooky': (.12, 2), 'pear_lying': (.12, 2),
+        'ocarina': (.2, 2), 'deku_mask': (.3, 2.5), 'crate': (.45, 3),
+        'gem': (.12, 1.2), 'chest': (.45, 3), 'pot': (.08, 1.2), 'heart': (.5, 1.5), 'bomb': (.35, .6), 'wood_shield': (.35, 2.6),
+        'chicken': (.15, 1.5), 'coin': (.05, 1), 'stone': (.02, .8)}
+
+# ------------------------------------------------------------------ props on the hearth, right of the arch (baked into the room)
+def bake_item(d, xf):
+    for part in d['parts']:
+        for q, uv in part['polys']:
+            P = [xf.p(v) for v in q]
+            n = face_normal(P)
+            k = .55 + .5 * max(0, dot(n, norm((-.5, .7, .6)))) if part['lit'] else 1
+            add_static(P, None, None, tuple(min(1, c * k) for c in part['color']), 'decor', closed=part['cull'] != 'none')
+
+def fairy_light(c, s=1):
+    """a floating fairy: a soft blue glow, a white heart and two pairs of pale wings"""
+    x, y, z = c
+    for r, col, dz in ((3.2 * s, 0x3a8cff, 0), (1.9 * s, 0x9cd4ff, .2), (.9 * s, 0xffffff, .4)):
+        add_static([(x, y + r, z + dz), (x - r, y, z + dz), (x, y - r, z + dz), (x + r, y, z + dz)], None, None, rgb(col), 'basic')
+    for sx in (-1, 1):
+        for wy, ww, wh in ((1.2, 4.2, 2.6), (-.8, 3, 1.8)):
+            add_static([(x + sx * 1.2 * s, y + wy * .3 * s, z - .3), (x + sx * ww * s, y + (wy + wh * .5) * s, z - .3), (x + sx * (ww + .6) * s, y + (wy - wh * .3) * s, z - .3)][::sx],
+                       None, None, rgb(0xd8ecff), 'basic')
+
+bake_item(ITEMS['pot'], Xf.of((-80, HEARTH + 4.5 * 2.3, 10), (0, .4, 0), (2.3, 2.3, 2.3)))
+bake_item(ITEMS['pot'], Xf.of((80, HEARTH + 4.5 * 2.3, 10), (0, -.3, 0), (2.3, 2.3, 2.3)))
 
 # ------------------------------------------------------------------ particle and glow textures
 def radial(size, stops):
@@ -719,6 +1206,7 @@ def static_colour(v, mode, shown=SHOWN):
     L = add(add(amb, fill), add(fire, mant))
     if mode == 'glow': L = add(L, mul((1, .3, .05), 1.2 * max(.12, shown * .55)))
     if mode == 'basic': L = (1, 1, 1)
+    if mode == 'decor': k = .1 + .9 * min(1, shown * 1.6); L = (k, k, k)
     return tuple(min(1, v['col'][i] * L[i]) for i in range(3))
 
 def cam_project(W, H):
@@ -746,7 +1234,8 @@ def item_tris(t, xf, light=norm((-.4, .6, .8))):
 
 ICON = 42
 def render_icon(t):
-    view = {'log': (.45, -.35), 'twigs': (.6, .3), 'fairy': (.15, -.2), 'paper': (.3, .4), 'pear_spooky': (.2, .5), 'pear_lying': (.35, .3), 'ocarina': (.35, -.25), 'deku_mask': (.15, .35)}[t]
+    view = {'log': (.45, -.35), 'twigs': (.6, .3), 'fairy': (.15, -.2), 'paper': (.3, .4), 'pear_spooky': (.2, .5), 'pear_lying': (.35, .3), 'ocarina': (.35, -.25),
+            'deku_mask': (.15, .35), 'book': (.7, .5), 'crate': (.45, .6), 'heart': (.1, 0), 'coin': (.1, .25), 'wood_shield': (.1, .3), 'chicken': (.15, -.5), 'stone': (.1, .3), 'chest': (.42, .3), 'gem': (.15, .4), 'candle': (.25, .3), 'sock': (.15, .4), 'marshmallow': (.35, -.5)}.get(t, (.4, .45))
     xf = Xf.of(rot=(view[0], view[1], 0), order='YXZ') if False else Xf(mm(rx(view[0]), ry(view[1])))
     tris = item_tris(t, xf)
     allp = [p for tr in tris for p in tr[0]]
@@ -795,13 +1284,16 @@ ICONS = {t: outline(render_icon(t)) for t in ITEM_ORDER}
 # kind: slot (also rests on the hearth, at that slot), hidden (only in the tray; flies in from below), pear (lives in the room)
 COLS = [21, 64, 107, 149, 192, 235]
 ROWS = [52, 106, 159]
-TRAY = [('log', COLS[0], ROWS[0], 'slot', 0), ('twigs', COLS[1], ROWS[0], 'slot', 1), ('fairy', COLS[2], ROWS[0] - 2, 'hidden', 0),
-        ('ocarina', COLS[3], ROWS[0], 'pear', 0), ('paper', COLS[4], ROWS[0], 'slot', 3), ('log', COLS[5], ROWS[0], 'slot', 4),
-        ('paper', COLS[0], ROWS[1], 'hidden', 0), ('twigs', COLS[1], ROWS[1], 'hidden', 0), ('log', COLS[2], ROWS[1], 'hidden', 0),
-        ('twigs', COLS[3], ROWS[1], 'hidden', 0), ('paper', COLS[4], ROWS[1], 'hidden', 0), ('deku_mask', COLS[5], ROWS[1], 'hidden', 0),
-        ('pear_spooky', COLS[0], ROWS[2], 'pear', 0), ('log', COLS[1], ROWS[2], 'hidden', 0), ('paper', COLS[2], ROWS[2], 'hidden', 0),
-        ('twigs', COLS[3], ROWS[2], 'hidden', 0), ('paper', COLS[4], ROWS[2], 'hidden', 0), ('pear_lying', COLS[5], ROWS[2], 'pear', 0)]
-BAR = (24, 9, 232, 12)   # heat bar box x0,y0,x1,y1: a thin line along the top
+LAST = [(a + b) // 2 for a, b in zip(COLS, COLS[1:])]   # the bottom row has five, centred
+TRAY = [('gem', COLS[0], ROWS[0], 'hidden', 0), ('chest', COLS[1], ROWS[0], 'hidden', 0), ('pot', COLS[2], ROWS[0], 'hidden', 0),
+        ('fairy', COLS[3], ROWS[0] - 2, 'hidden', 0), ('ocarina', COLS[4], ROWS[0], 'hidden', 0), ('heart', COLS[5], ROWS[0], 'hidden', 0),
+        ('twigs', COLS[0], ROWS[1], 'slot', 1), ('bomb', COLS[1], ROWS[1], 'hidden', 0), ('wood_shield', COLS[2], ROWS[1], 'hidden', 0),
+        ('crate', COLS[3], ROWS[1], 'hidden', 0), ('coin', COLS[4], ROWS[1], 'hidden', 0), ('stone', COLS[5], ROWS[1], 'hidden', 0),
+        ('log', LAST[0], ROWS[2], 'slot', 0), ('pear_spooky', LAST[1], ROWS[2], 'hidden', 0), ('paper', LAST[2], ROWS[2], 'slot', 3),
+        ('pear_lying', LAST[3], ROWS[2], 'hidden', 0), ('deku_mask', LAST[4], ROWS[2], 'hidden', 0)]
+assert len({t for t, *_ in TRAY}) == len(TRAY), 'every spot in the tray holds something different'
+BAR = (42, 9, 242, 12)   # heat bar box x0,y0,x1,y1: a thin line along the top
+BTN = (6, 1, 32, 20)     # pause button, left of the bar
 
 def font(sz):
     for f in ('/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf'):
@@ -829,6 +1321,7 @@ def bottom_picture():
         d.ellipse([x - 17, y + 13, x + 17, y + 20], fill=tuple(int(c * .75) for c in im.getpixel((x, y + 18))))
     x0, y0, x1, y1 = BAR
     d.rounded_rectangle([x0 - 2, y0 - 2, x1 + 2, y1 + 2], radius=3, fill=(30, 18, 40), outline=(255, 241, 214))
+    d.rounded_rectangle(list(BTN), radius=5, fill=(30, 18, 40), outline=(255, 241, 214))   # its icon is drawn by the game
     return im
 
 BG = bottom_picture()
@@ -877,7 +1370,7 @@ h = ['/* generated by tools/convert.py: do not edit */', '#pragma once', '#inclu
      'typedef struct { s16 x, y, z, s, t, pad; u32 n; } IVert;',
      'typedef struct { s16 tex; u8 lit, cull, alpha, pad; u16 color, emis; u16 first3, count3, first4, count4; } IPart;',
      'typedef struct { u8 first, nparts; s16 r16; s16 hx, hy, hz; } IType;   /* r16, home: units x16 */',
-     'enum { MODE_LIT, MODE_GLOW, MODE_BASIC };', 'enum { CULL_BACK, CULL_FRONT, CULL_NONE };', '']
+     'enum { MODE_LIT, MODE_GLOW, MODE_BASIC, MODE_DECOR };', 'enum { CULL_BACK, CULL_FRONT, CULL_NONE };', '']
 # textures
 for i, T in enumerate(TEX.list):
     c.append(carr('u8', 'tex%d_data' % i, list(T['data']), 32))
@@ -895,7 +1388,7 @@ c.append(carr('u16', 'puff_pals', PUFF_PALS['pink'] + PUFF_PALS['purple'] + PUFF
 
 # static scene
 sv, sb = [], []
-MODES = {'lit': 0, 'glow': 1, 'basic': 2}
+MODES = {'lit': 0, 'glow': 1, 'basic': 2, 'decor': 3}
 for b in BATCHES:
     first = len(sv)
     for v in b['verts']:
@@ -931,26 +1424,61 @@ for tname in ITEM_ORDER:
 c.append('const IVert item_verts[%d] = {\n  %s\n};' % (len(iv), ',\n  '.join(iv)))
 c.append('const IPart item_parts[%d] = {\n  %s\n};' % (len(ip), ',\n  '.join(ip)))
 c.append('const IType item_types[%d] = {\n  %s\n};' % (len(it), ',\n  '.join(it)))
+c.append('const float item_fuel[] = { %s };' % ', '.join('%.3ff' % FUEL[t][0] for t in ITEM_ORDER))
+c.append('const float item_burn[] = { %s };' % ', '.join('%.3ff' % FUEL[t][1] for t in ITEM_ORDER))
 h += ['enum { %s, NUM_ITEM_TYPES };' % ', '.join('IT_' + t.upper() for t in ITEM_ORDER),
-      'extern const IVert item_verts[%d];' % len(iv), 'extern const IPart item_parts[%d];' % len(ip), 'extern const IType item_types[NUM_ITEM_TYPES];']
+      'extern const float item_fuel[NUM_ITEM_TYPES], item_burn[NUM_ITEM_TYPES];', 'extern const IVert item_verts[%d];' % len(iv), '#define NUM_ITEM_PARTS %d' % len(ip), 'extern const IPart item_parts[NUM_ITEM_PARTS];', 'extern const IType item_types[NUM_ITEM_TYPES];']
 
 # icons + tray + bottom picture
-tiles, pals = [], []
+# all icons share one 256-colour sprite palette (index 0 transparent): 64x64, 8bpp, 1D tiles
+canv = []
 for t in ITEM_ORDER:
-    tl, pl = icon_to_obj(ICONS[t]); tiles += list(tl); pals += pl
+    cv = Image.new('RGBA', (64, 64)); im = ICONS[t]; cv.paste(im, ((64 - im.width) // 2, (64 - im.height) // 2)); canv.append(cv)
+strip = Image.new('RGB', (64 * len(canv), 64))
+for i, cv in enumerate(canv): strip.paste(cv.convert('RGB'), (i * 64, 0))
+q = strip.quantize(255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+qp = (q.getpalette() + [0] * 768)[:765]
+pal = [0] + [rgb15((qp[i * 3] / 255, qp[i * 3 + 1] / 255, qp[i * 3 + 2] / 255)) for i in range(255)]
+tiles = []
+for i, cv in enumerate(canv):
+    alpha = np.array(cv)[..., 3] > 0
+    idx = np.array(q.crop((i * 64, 0, i * 64 + 64, 64))).astype(int) + 1
+    idx[~alpha] = 0
+    for ty in range(8):
+        for tx in range(8):
+            tiles += idx[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8].flatten().tolist()
 c.append(carr('u8', 'icon_tiles', tiles, 32))
-c.append(carr('u16', 'icon_pals', pals, 16))
-h += ['extern const u8 icon_tiles[%d];' % len(tiles), 'extern const u16 icon_pals[%d];' % len(pals)]
+c.append(carr('u16', 'icon_pal', pal, 16))
+h += ['extern const u8 icon_tiles[%d];   /* 4096 bytes per item type */' % len(tiles), 'extern const u16 icon_pal[256];']
 h.append('typedef struct { u8 type, x, y, kind, slot; } TraySlot;\nenum { TRAY_SLOT, TRAY_HIDDEN, TRAY_PEAR };')
 h.append('#define NUM_TRAY %d\n#define TRAY_COLS %d' % (len(TRAY), len(COLS)))
 h.append('extern const TraySlot tray[NUM_TRAY];')
 c.append('const TraySlot tray[NUM_TRAY] = { %s };' % ', '.join('{IT_%s,%d,%d,TRAY_%s,%d}' % (t.upper(), x, y, k.upper(), s) for t, x, y, k, s in TRAY))
 h.append('#define CAM_X %ff\n#define CAM_Y %ff\n#define CAM_Z %ff\n#define LOOK_X %ff\n#define LOOK_Y %ff\n#define LOOK_Z %ff' % (CAM + LOOK))
 h.append('#define BAR_X0 %d\n#define BAR_Y0 %d\n#define BAR_X1 %d\n#define BAR_Y1 %d' % BAR)
+h.append('#define BTN_X0 %d\n#define BTN_Y0 %d\n#define BTN_X1 %d\n#define BTN_Y1 %d' % BTN)
 bgpx = [0x8000 | rgb15((r / 255, g / 255, b / 255)) for r, g, b in BG.getdata()]
 c.append(carr('u16', 'bottom_bg', bgpx, 32))
 h.append('extern const u16 bottom_bg[256*192];')
 
+(OUT / 'scene_data.c').write_text('\n'.join(c) + '\n')
+# ---- the fire's sound: tools/src_assets/fire_loop.mp3 as 8-bit mono PCM, its end crossfaded into its start so it loops cleanly
+import subprocess
+FIRE_SR = 16384
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(SRC / 'fire_loop.mp3'), '-ac', '1', '-ar', str(FIRE_SR), '-f', 'f32le', '-'],
+                     check=True, capture_output=True).stdout
+pcm = np.frombuffer(raw, np.float32).copy()
+X = FIRE_SR // 2                                   # half a second of crossfade
+fade = np.linspace(0, 1, X, dtype=np.float32)
+loop = pcm[X:].copy()
+loop[-X:] = pcm[-X:] * (1 - fade) + pcm[:X] * fade
+loop /= max(1e-6, np.abs(loop).max())
+loop = (np.clip(loop * 127, -127, 127)).astype(np.int8)
+loop = loop[:len(loop) // 4 * 4]
+c.append('const s8 fire_loop[%d] __attribute__((aligned(4))) = {' % len(loop))
+for i in range(0, len(loop), 40): c.append(','.join(str(int(v)) for v in loop[i:i + 40]) + ',')
+c.append('};')
+h += ['#define FIRE_SR %d' % FIRE_SR, 'extern const s8 fire_loop[%d];' % len(loop)]
 (OUT / 'scene_data.c').write_text('\n'.join(c) + '\n')
 (OUT / 'scene_data.h').write_text('\n'.join(h) + '\n')
 

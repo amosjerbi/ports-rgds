@@ -19,8 +19,8 @@
 #define DECAY 0.1f
 #define G (-260.0f)
 #define HEARTH 10.0f
-static const float FUEL[NUM_ITEM_TYPES] = { .4f, .25f, 1.0f, .18f, .12f, .12f, .2f, .3f };   /* log twigs fairy paper pear pear ocarina deku mask */
-static const float BURN[NUM_ITEM_TYPES] = { 3, 2, 1.4f, 1.1f, 2, 2, 2, 2.5f };
+#define FUEL item_fuel   /* per thing: tools/convert.py */
+#define BURN item_burn
 static const float OPENING[7][2] = { { -42, 10 }, { -34, 58 }, { -18, 75 }, { 0, 79 }, { 18, 75 }, { 34, 58 }, { 42, 10 } };
 static const float SLOT_X[5] = { -34, -17, 0, 17, 34 };
 
@@ -55,7 +55,7 @@ static const u16 fire_palette[32] = {
 static void upload_textures(void)
 {
     vramSetBankA(VRAM_A_LCD);
-    vramSetBankD(VRAM_D_LCD);
+    vramSetBankB(VRAM_B_LCD);
     vramSetBankE(VRAM_E_LCD);
     u32 toff = 0, poff = 0;
     for (int i = 0; i < NUM_TEXTURES; i++) {
@@ -79,26 +79,26 @@ static void upload_textures(void)
         puff_pal_base[k] = poff >> 3;
         poff += 8;
     }
-    /* the flame: A3I5 32x32 in bank D (texture slot 1), rewritten every other frame */
+    /* the flame: A3I5 32x32 in bank B (texture slot 1), rewritten every frame */
     poff = (poff + 15) & ~15u;
     copy16(PALVRAM + poff / 2, fire_palette, 64);
     fire_pal = poff >> 4;
     fire_param = (0x20000 >> 3) | (size_code(32) << 20) | (size_code(32) << 23) | (1u << 26);
     memset(fire_px, 0, sizeof fire_px);
-    copy16((vu16 *)VRAM_D, fire_px, sizeof fire_px);
+    copy16((vu16 *)VRAM_B, fire_px, sizeof fire_px);
     vramSetBankA(VRAM_A_TEXTURE_SLOT0);
-    vramSetBankD(VRAM_D_TEXTURE_SLOT1);
+    vramSetBankB(VRAM_B_TEXTURE_SLOT1);
     vramSetBankE(VRAM_E_TEX_PALETTE);
 }
 
 static void vblank(void)
 {
     vblanks++;
-    if (fire_dirty) {   /* the 3D engine starts on the next frame at line 214: safe to swap bank D now */
-        vramSetBankD(VRAM_D_LCD);
-        u32 *d = (u32 *)VRAM_D; const u32 *s = (const u32 *)fire_px;
+    if (fire_dirty) {   /* the 3D engine starts on the next frame at line 214: safe to swap bank B now */
+        vramSetBankB(VRAM_B_LCD);
+        u32 *d = (u32 *)VRAM_B; const u32 *s = (const u32 *)fire_px;
         for (int i = 0; i < 32 * 32 / 4; i++) d[i] = s[i];
-        vramSetBankD(VRAM_D_TEXTURE_SLOT1);
+        vramSetBankB(VRAM_B_TEXTURE_SLOT1);
         fire_dirty = 0;
     }
 }
@@ -136,6 +136,7 @@ static void build_static_lists(void)
 
 typedef struct { int r, g, b; } I3;
 static I3 L_amb, L_fill, L_fire, L_mantel, L_glow;   /* light colours x intensity, Q8 */
+static int L_decor;   /* decorations' brightness, Q8: follows the fire */
 static float fire_rgb[3], fire_int, mantel_int, amb_int;
 
 static void hsl2rgb(float h, float s, float l, float *o)
@@ -150,8 +151,9 @@ static void hsl2rgb(float h, float s, float l, float *o)
 }
 static I3 q8(float r, float g, float b) { I3 c = { (int)(r * 256), (int)(g * 256), (int)(b * 256) }; return c; }
 
-static void relight_static(float glow)
+static void relight_static(float glow, float decor)
 {
+    L_decor = (int)(clampf(decor, 0, 1) * 256);
     L_amb = q8(.44f * amb_int, .44f * amb_int, .72f * amb_int);
     L_fill = q8(.5f * .25f, .565f * .25f, 1.0f * .25f);
     L_fire = q8(fire_rgb[0] * fire_int, fire_rgb[1] * fire_int, fire_rgb[2] * fire_int);
@@ -165,6 +167,7 @@ static void relight_static(float glow)
         for (int i = 0; i < sb->count; i++, v++, w += 5) {
             int r, g, bl;
             if (mode == MODE_BASIC) { r = v->r >> 3; g = v->g >> 3; bl = v->b >> 3; }
+            else if (mode == MODE_DECOR) { r = (v->r * L_decor) >> 11; g = (v->g * L_decor) >> 11; bl = (v->b * L_decor) >> 11; }
             else {
                 int ir = L_amb.r + ((L_fill.r * v->fill + L_fire.r * v->fire + L_mantel.r * v->mantel) >> 8);
                 int ig = L_amb.g + ((L_fill.g * v->fill + L_fire.g * v->fire + L_mantel.g * v->mantel) >> 8);
@@ -194,7 +197,7 @@ static void draw_static(void)
 }
 
 /* ------------------------------------------------------------------ throwables */
-static u32 *plist[64][2];    /* per part: triangles, quads */
+static u32 *plist[NUM_ITEM_PARTS][2];    /* per part: triangles, quads */
 static void build_item_lists(void)
 {
     int nparts = 0;
@@ -234,6 +237,8 @@ typedef struct {
 } Item;
 #define NUM_ITEMS NUM_TRAY
 static Item items[NUM_ITEMS];
+static Item mantel_ocarina;   /* always on the mantel, as on the page */
+static Item mantel_fairy;     /* a fairy bottle beside the shield */
 
 static void spark(float x, float y, float z, float power, u16 col);
 static void ember(void);
@@ -261,12 +266,30 @@ static void init_items(void)
         else if (tray[k].kind == TRAY_PEAR) {
             it->homex = it->x = ty->hx / 16.0f; it->homey = it->y = ty->hy / 16.0f; it->homez = it->z = ty->hz / 16.0f;
             it->state = ST_REST;
-            if (it->type == IT_OCARINA) { it->ry = -14 * 3.14159265f / 180; it->rz = .08f; }   /* as it lies on the mantel */
+            if (it->type == IT_OCARINA) {   /* the one on the mantel stays put; the tray throws a copy of it */
+                it->ry = -14 * 3.14159265f / 180; it->rz = .08f; it->hidden = 1;
+            }
         } else {   /* waits off screen, below the hearth, in line with its place in the tray */
             it->hidden = 1; it->state = ST_REST;
             it->homex = (tray[k].x - 128) / 2.7f;
         }
     }
+}
+
+static void init_mantel_ocarina(void)
+{
+    Item *it = &mantel_ocarina;
+    const IType *ty = &item_types[IT_OCARINA];
+    memset(it, 0, sizeof *it);
+    it->type = IT_OCARINA; it->slot = -1; it->state = ST_REST; it->scale = 1;
+    it->r = ty->r16 / 16.0f;
+    it->x = ty->hx / 16.0f; it->y = ty->hy / 16.0f; it->z = ty->hz / 16.0f;
+    it->ry = -14 * 3.14159265f / 180; it->rz = .08f;
+    it = &mantel_fairy;
+    memset(it, 0, sizeof *it);
+    it->type = IT_FAIRY; it->slot = -1; it->state = ST_REST; it->scale = 1;
+    it->r = item_types[IT_FAIRY].r16 / 16.0f;
+    it->x = 44; it->y = 110 + it->r; it->z = -6; it->ry = .3f;
 }
 
 static int in_opening(float x, float y, float pad)
@@ -290,7 +313,6 @@ static void throw_at(Item *it, float tx)
     it->vx = (gx - it->x) / T; it->vy = (gy - it->y) / T - .5f * G * T; it->vz = (gz - it->z) / T;
     it->sx = frand() * 8 - 4; it->sy = frand() * 8 - 4; it->sz = frand() * 8 - 4;
     it->state = ST_FLY;
-    whoosh();
 }
 
 static void ignite(Item *it)
@@ -302,6 +324,12 @@ static void ignite(Item *it)
     for (int i = 0; i < 8; i++) ember();
     if (it->type == IT_FAIRY)
         for (int i = 0; i < 50; i++) spark(it->restx, it->resty, it->restz, 1.3f, frand() < .6f ? RGB15(31, 17, 29) : RGB15(31, 31, 31));
+    if (it->type == IT_BOMB) {   /* a big bang: a burst of sparks, the bomb itself is gone at once */
+        for (int i = 0; i < 90; i++) spark(it->restx, it->resty, it->restz, 2.2f, frand() < .5f ? RGB15(31, 31, 20) : RGB15(31, 14, 4));
+        for (int i = 0; i < 16; i++) ember();
+        it->dur = .15f;
+        crackle(14);
+    }
     crackle(5);
 }
 
@@ -351,12 +379,6 @@ static void tick_items(float raw)
         if (it->wait > 0) continue;
         if (it->slot >= 0) spawn_slot(it, 1);
         else if (it->hidden) { it->state = ST_REST; it->scale = 1; }
-        else if (it->type == IT_OCARINA) {   /* back on the mantel */
-            it->x = it->homex; it->y = it->homey; it->z = it->homez;
-            it->rx = 0; it->ry = -14 * 3.14159265f / 180; it->rz = .08f; it->sx = it->sy = it->sz = 0; it->vx = it->vy = it->vz = 0;
-            it->scale = 1; it->state = ST_REST;
-            for (int i = 0; i < 12; i++) spark(it->x, it->y, it->z + 4, .4f, RGB15(20, 20, 31));
-        }
         else {   /* the pears come back home, dropping in from above */
             it->x = it->homex; it->y = it->homey + 60; it->z = it->homez;
             it->rx = it->ry = it->rz = 0; it->sx = it->sy = it->sz = 0; it->vx = it->vy = it->vz = 0;
@@ -608,6 +630,7 @@ static void draw_particles(void)
 
 /* ------------------------------------------------------------------ the cartoon flame (the page's shader, on the CPU) */
 #define FS 32
+#define FIRE_SPEED 1.6f   /* the flame's motion, relative to the page */
 static u16 inv_lut[29000];
 static u8 glow_alpha[257];
 static void init_fire(void)
@@ -627,7 +650,7 @@ static inline float hash1(float n) { return fract(sinf(n) * 43758.5453f); }
 static void render_fire(float uHeat)
 {
     if (uHeat < .01f) { memset(fire_px, 0, sizeof fire_px); fire_dirty = 1; return; }
-    float g = .6f + .5f * uHeat, H = 12 + 30 * uHeat, sp = .38f + .18f * uHeat, t = now_s;
+    float g = .6f + .5f * uHeat, H = 12 + 30 * uHeat, sp = .38f + .18f * uHeat, t = now_s * FIRE_SPEED;
     int bx[9], by[9], br2[9];
     for (int i = 0; i < 4; i++) {
         float cx = (i - 1.5f) * 4.6f * g + sinf(t * 2.1f + i) * 1.4f;
@@ -694,10 +717,10 @@ static void draw_fire_plane(void)
     glPopMatrix(1);
 }
 
-/* ------------------------------------------------------------------ sound: generated noise, no files */
+/* ------------------------------------------------------------------ sound: a looping fire recording, plus generated clicks and whooshes for throws */
 #define SR 16384
 static s8 snd_crackle[512], snd_whoosh[SR * 35 / 100], snd_bed[SR];
-static int sound_on = 1, bed_id = -1;
+static int sound_on = 1, bed_id = -1, paused = 0;
 typedef struct { int frame; } Pending;
 static int pending[16], npending;
 static u32 rng_s = 0x1234567;
@@ -746,10 +769,9 @@ static void tick_sound(void)
         if (vblanks >= pending[i]) { play_crackle(); pending[i] = pending[--npending]; }
         else i++;
     }
-    if (sound_on && bed_id < 0) bed_id = soundPlaySample(snd_bed, SoundFormat_8Bit, sizeof snd_bed, SR, 0, 64, true, 0);
+    if (sound_on && bed_id < 0) bed_id = soundPlaySample(fire_loop, SoundFormat_8Bit, sizeof fire_loop, FIRE_SR, 0, 64, true, 0);
     if (!sound_on && bed_id >= 0) { soundKill(bed_id); bed_id = -1; }
-    if (bed_id >= 0) soundSetVolume(bed_id, (u8)(6 + shown * 30));
-    if (sound_on && frand() < shown / 60.0f * 7) crackle(1 + rand() % 3);
+    if (bed_id >= 0) soundSetVolume(bed_id, (u8)(14 + shown * 100));   /* the recording swells with the fire */
 }
 
 /* ------------------------------------------------------------------ bottom screen: the toss tray */
@@ -769,11 +791,11 @@ static void init_tray(void)
     bgSetPriority(bg, 3);   /* the tray things draw over the picture */
     for (int y = 0; y < 192; y++) dmaCopy(bottom_bg + y * 256, sub_bmp + y * 256, 512);
     oamInit(&oamSub, SpriteMapping_1D_128, false);
-    for (int t = 0; t < NUM_ITEM_TYPES; t++) {
-        icon_gfx[t] = oamAllocateGfx(&oamSub, SpriteSize_64x64, SpriteColorFormat_16Color);
-        dmaCopy(icon_tiles + t * 2048, icon_gfx[t], 2048);
-        dmaCopy(icon_pals + t * 16, SPRITE_PALETTE_SUB + t * 16, 32);
+    for (int t = 0; t < NUM_ITEM_TYPES; t++) {   /* 18 icons x 4 KB, in bank D */
+        icon_gfx[t] = oamAllocateGfx(&oamSub, SpriteSize_64x64, SpriteColorFormat_256Color);
+        dmaCopy(icon_tiles + t * 4096, icon_gfx[t], 4096);
     }
+    dmaCopy(icon_pal, SPRITE_PALETTE_SUB, 512);
     REG_BLDCNT_SUB = BLEND_ALPHA | BLEND_DST_BG3;
     REG_BLDALPHA_SUB = 5 | (11 << 8);
 }
@@ -801,6 +823,26 @@ static void draw_heat_bar(void)
     }
 }
 
+/* the pause button: two bars while playing, a play triangle while paused */
+static void draw_pause_button(void)
+{
+    static int last = -1;
+    if (paused == last) return;
+    last = paused;
+    const u16 bg = RGB15(4, 2, 5) | BIT(15), ink = RGB15(31, 30, 26) | BIT(15), amber = RGB15(31, 22, 8) | BIT(15);
+    int cx = (BTN_X0 + BTN_X1) / 2, cy = (BTN_Y0 + BTN_Y1) / 2;
+    for (int y = BTN_Y0 + 3; y <= BTN_Y1 - 3; y++)
+        for (int x = BTN_X0 + 3; x <= BTN_X1 - 3; x++) {
+            int dy = y - cy, dx = x - cx;
+            int on = paused ? (dx >= -3 && dx <= 4 && abs(dy) * 8 <= (4 - dx) * 5 + 2 && abs(dy) <= 5)
+                            : (abs(dy) <= 5 && ((dx >= -4 && dx <= -2) || (dx >= 2 && dx <= 4)));
+            sub_bmp[y * 256 + x] = on ? (paused ? amber : ink) : bg;
+        }
+}
+static int in_button(int x, int y) { return x >= BTN_X0 - 4 && x <= BTN_X1 + 4 && y >= 0 && y <= BTN_Y1 + 4; }
+/* paused: the fire holds its strength instead of dying down; everything else carries on */
+static void set_paused(int p) { paused = p; }
+
 static void update_tray_sprites(void)
 {
     for (int k = 0; k < NUM_TRAY; k++) {
@@ -809,7 +851,7 @@ static void update_tray_sprites(void)
         int avail = it->state == ST_REST;
         if (k == held) { x = drag_x; y = drag_y; }
         else if (k == sel && avail && held < 0) y -= 2 + ((vblanks >> 3) & 1) * 2;
-        oamSet(&oamSub, k, x - 32, y - 32, 0, tray[k].type, SpriteSize_64x64, SpriteColorFormat_16Color,
+        oamSet(&oamSub, k, x - 32, y - 32, 0, 0, SpriteSize_64x64, SpriteColorFormat_256Color,
                icon_gfx[tray[k].type], -1, false, false, false, false, false);
         oamSub.oamMemory[k].blendMode = (avail || k == held) ? OBJMODE_NORMAL : OBJMODE_BLENDED;
     }
@@ -820,7 +862,10 @@ static void toss(int k, float tx)
 {
     Item *it = &items[item_of_tray(k)];
     if (it->state != ST_REST) return;
-    if (it->hidden) {   /* comes up from below the bottom of the picture */
+    if (it->hidden && it->type == IT_OCARINA) {   /* lifts off from where the mantel one sits */
+        it->x = it->homex; it->y = it->homey; it->z = it->homez;
+        it->rx = 0; it->ry = -14 * 3.14159265f / 180; it->rz = .08f; it->scale = 1;
+    } else if (it->hidden) {   /* comes up from below the bottom of the picture */
         it->x = it->homex; it->y = -4; it->z = 62;
         it->rx = it->rz = 0; it->ry = (frand() - .5f) * .6f; it->scale = 1;
     }
@@ -832,10 +877,25 @@ static void handle_input(void)
     scanKeys();
     u32 down = keysDown(), hold = keysHeld(), up = keysUp();
     if (down & KEY_SELECT) sound_on = !sound_on;
-    if (down & KEY_LEFT) sel = sel / TRAY_COLS * TRAY_COLS + (sel % TRAY_COLS + TRAY_COLS - 1) % TRAY_COLS;   /* the tray is a grid */
-    if (down & KEY_RIGHT) sel = sel / TRAY_COLS * TRAY_COLS + (sel % TRAY_COLS + 1) % TRAY_COLS;
-    if (down & KEY_UP) sel = (sel + NUM_TRAY - TRAY_COLS) % NUM_TRAY;
-    if (down & KEY_DOWN) sel = (sel + TRAY_COLS) % NUM_TRAY;
+    if (down & KEY_START) set_paused(!paused);
+    if ((down & KEY_TOUCH)) {
+        touchPosition t0; touchRead(&t0);
+        if (in_button(t0.px, t0.py)) { set_paused(!paused); return; }
+    }
+    {   /* D-pad: move to the nearest thing in that direction */
+        int dx = (down & KEY_RIGHT ? 1 : 0) - (down & KEY_LEFT ? 1 : 0), dy = (down & KEY_DOWN ? 1 : 0) - (down & KEY_UP ? 1 : 0);
+        if (dx || dy) {
+            int best = -1, bestd = 1 << 30;
+            for (int k = 0; k < NUM_TRAY; k++) {
+                int ox = tray[k].x - tray[sel].x, oy = tray[k].y - tray[sel].y;
+                int along = ox * dx + oy * dy, across = dx ? abs(oy) : abs(ox);
+                if (k == sel || along <= 0 || across > along) continue;
+                int d = along + across * 3;
+                if (d < bestd) { bestd = d; best = k; }
+            }
+            if (best >= 0) sel = best;
+        }
+    }
     if (down & KEY_A) toss(sel, 4 + (frand() - .5f) * 24);
 
     touchPosition tp;
@@ -843,7 +903,7 @@ static void handle_input(void)
         touchRead(&tp);
         if (down & KEY_TOUCH) {
             held = -1;
-            int best = 21 * 21;
+            int best = 20 * 20;
             for (int k = 0; k < NUM_TRAY; k++) {
                 if (items[item_of_tray(k)].state != ST_REST) continue;
                 int dx = tp.px - tray[k].x, dy = tp.py - tray[k].y, d = dx * dx + dy * dy;
@@ -903,7 +963,7 @@ int main(void)
     videoSetMode(MODE_0_3D);
     videoSetModeSub(MODE_5_2D | DISPLAY_BG3_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
-    vramSetBankI(VRAM_I_SUB_SPRITE);
+    vramSetBankD(VRAM_D_SUB_SPRITE);
     lcdMainOnTop();
     irqSet(IRQ_VBLANK, vblank);
     irqEnable(IRQ_VBLANK);
@@ -912,6 +972,7 @@ int main(void)
     build_static_lists();
     build_item_lists();
     init_items();
+    init_mantel_ocarina();
     init_fire();
     init_sound();
     init_tray();
@@ -925,11 +986,16 @@ int main(void)
         int v = vblanks;
         float raw = fminf_(1, (v - last_v) / 60.0f), dt = fminf_(.05f, raw);
         if (raw <= 0) raw = dt = 1 / 60.0f;
+        int last_seen_v = last_v;
         last_v = v;
-        now_s += raw;
-        frame++;
 
         handle_input();
+#ifdef DEMO_PAUSE
+        { static int done; if (!done && v > 180) { done = 1; set_paused(1); } }
+#endif
+        draw_pause_button();
+        now_s += raw;
+        frame++;
 #ifdef DEMO
         {   /* attract mode: toss the next thing on the ledge every couple of seconds */
             static float demo_t = 2;
@@ -939,7 +1005,8 @@ int main(void)
 #endif
 
         /* the fire holds for a while after each feed, then dies down */
-        if (now_s - last_feed > HOLD) heat = fmaxf_(0, heat - DECAY * raw);
+        if (paused) last_feed = now_s;   /* held: no dying down while paused */
+        else if (now_s - last_feed > HOLD) heat = fmaxf_(0, heat - DECAY * raw);
         shown += (heat - shown) * fminf_(1, raw * 3);
         float fl = 1 + sinf(now_s * 13) * .05f + sinf(now_s * 29) * .04f + (frand() - .5f) * .05f;
         if (frand() < (.6f + 5 * shown) * dt) ember();
@@ -954,8 +1021,12 @@ int main(void)
         amb_int = .22f + .3f * shown;
         mantel_int = .35f + .9f * shown * fl;
         float glow_min = .12f + .05f * sinf(now_s * 2);
-        relight_static(fmaxf_(glow_min, shown * .55f * fl));
-        if (frame & 1) render_fire(shown * (.96f + .04f * fl));
+        relight_static(fmaxf_(glow_min, shown * .55f * fl), (.1f + .9f * fminf_(1, shown * 1.6f)) * (.92f + .08f * fl));
+        {   /* redraw the flame every frame; if frames start running long, every other one */
+            static int slow;
+            slow = (v - last_seen_v > 1) ? (slow < 8 ? slow + 1 : 8) : (slow > 0 ? slow - 1 : 0);
+            if (slow < 4 || (frame & 1)) render_fire(shown * (.96f + .04f * fl));
+        }
 
         glMatrixMode(GL_PROJECTION);
         glLoadIdentity();
@@ -965,6 +1036,7 @@ int main(void)
         gluLookAt(CAM_X, CAM_Y, CAM_Z, LOOK_X, LOOK_Y, LOOK_Z, 0, 1, 0);
 
         draw_static();
+        draw_item(&mantel_ocarina, 0);
         for (int i = 0; i < NUM_ITEMS; i++) draw_item(&items[i], 0);
         draw_fire_plane();
         for (int i = 0; i < NUM_ITEMS; i++) draw_item(&items[i], 1);

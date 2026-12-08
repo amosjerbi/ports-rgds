@@ -15,7 +15,7 @@ MELONDS   ?= $(HOME)/Desktop/rgds-github-ports/jones-fast-lane/melonDS.app
 RGDS      ?= root@192.168.0.105
 
 ARCH    := -march=armv5te -mtune=arm946e-s
-CFLAGS  := $(if $(DEMO),-DDEMO=$(DEMO)) $(if $(DEMO_SEL),-DDEMO_SEL=$(DEMO_SEL)) $(ARCH) -marm -O2 -Wall -Wno-unused-function -ffunction-sections -fdata-sections -ffast-math \
+CFLAGS  := $(if $(DEMO),-DDEMO=$(DEMO)) $(if $(DEMO_SEL),-DDEMO_SEL=$(DEMO_SEL)) $(if $(DEMO_PAUSE),-DDEMO_PAUSE) $(ARCH) -marm -O2 -Wall -Wno-unused-function -ffunction-sections -fdata-sections -ffast-math \
            -D__NDS__ -DARM9 -I$(LIBNDS)/include -I$(CALICO)/include -Ibuild/gen
 LDFLAGS := $(ARCH) -specs=$(CALICO)/share/ds9.specs -L$(LIBNDS)/lib -L$(CALICO)/lib -Wl,--gc-sections
 LIBS    := -lnds9 -lcalico_ds9 -lm
