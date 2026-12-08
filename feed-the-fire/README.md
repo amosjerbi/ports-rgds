@@ -11,9 +11,10 @@ built from a Blockbench model.
   embers, sparks and smoke puffs. The flame is the page's shader run on the CPU into a
   32x32 texture; the room is lit offline per vertex and re-coloured every frame by the
   fire's live strength.
-- **Bottom screen:** the toss tray, a heat bar and a pause button. Tap a thing to toss it
-  in, or drag and flick it upward to aim. The fairy gives a big boost and the bomb goes off
-  with a bang. Things come back a moment after they burn.
+- **Bottom screen:** the toss tray (16 things, plus the two fairies you earn), a heat bar and
+  a pause button. Tap a thing to toss it in, or drag and flick it upward to aim. The pink
+  fairy gives a big boost and the bomb goes off with a bang. Things come back a moment
+  after they burn.
 - **Build the fire:** fill the red bar to max and a blue fairy bottle appears in the tray.
   Throw it and the fire turns blue and burns brighter, with a blue bar that drains slowly;
   keep feeding to fill it, and maxing it brings out a purple fairy, for a brighter purple
@@ -27,7 +28,7 @@ built from a Blockbench model.
 or open it in melonDS / DraStic.
 
 Controls: stylus, or D-pad to pick + A to toss. START pauses, SELECT turns the sound off and on.
-Runs at 60 fps in melonDS and on the RG DS (ROCKNIX).
+Made for 60 fps: the flame is redrawn every frame, and every other frame if a frame runs long.
 
 ## Build
 
@@ -36,18 +37,29 @@ make            # build/feedthefire.nds (copy it over feedthefire.nds here to up
 make run        # open it in melonDS
 make push       # copy it to the RG DS: /storage/roms/nds/
 make DEMO=1     # attract mode: tosses something every couple of seconds
+make DEMO=1 DEMO_SEL=15   # ...starting after tray spot 15 (handy to test one thing)
 ```
 
-Needs devkitARM in `/opt/devkitpro/devkitARM` and Python 3 with Pillow and numpy.
-libnds 2.0, calico and ndstool are in `toolchain/`.
+Needs devkitARM in `/opt/devkitpro/devkitARM`, Python 3 with Pillow and numpy, and ffmpeg
+(it turns the fire recording into PCM). libnds 2.0, calico and ndstool are in `toolchain/`.
+
+## Tuning
+
+The fire's balance is a handful of numbers at the top of `src/main.c`: `FEED` (how much
+each throw adds), `HOLD` and `DECAY` (how long the fire holds, then how fast it drains),
+`BOOST_BLUE` / `BOOST_PURPLE` (how long a fairy's bar lasts with nothing fed),
+`BOOST_START` / `BOOST_END` (where a fairy's bar starts and where it turns red again), and
+`FIRE_SPEED` (how fast the flame moves). How much fuel each thing gives is `FUEL` in
+`tools/convert.py`.
 
 ## Assets
 
 `make` runs `tools/convert.py`, which turns `tools/src_assets` into `build/gen/scene_data.c`:
 the Blockbench scene, the decorations, the throwables (and their tray icons, rendered
-by a small software rasteriser) and the bottom-screen picture.
+by a small software rasteriser), the bottom-screen picture and the fire's sound
+(`fire_loop.mp3`, crossfaded so it loops cleanly).
 
-To add a throwable from a `.glb` model (Blender required):
+To add a throwable from a `.glb` or `.usdz` model (Blender required):
 
 ```
 Blender -b --python tools/import_glb.py -- tools/src_assets/thing.glb tools/src_assets/thing.json 260
