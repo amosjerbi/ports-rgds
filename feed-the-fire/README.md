@@ -4,14 +4,14 @@ A cosy hearth toy: a low-poly fireplace lit only by its own fire. Toss things in
 watch it roar, then die down again. A native Nintendo DS port of a three.js web page
 built from a Blockbench model.
 
-![melonDS](screens/melonds-2026-12.png)
+![melonDS](screens/melonds-2026-12b.png)
 
 - **Top screen:** the hearth in 3D: the Blockbench fireplace, carved mantel beam,
   shield, sword and ocarina, hanging banners and clay pots, with the page's cartoon flame,
   embers, sparks and smoke puffs. The flame is the page's shader run on the CPU into a
   32x32 texture; the room is lit offline per vertex and re-coloured every frame by the
   fire's live strength.
-- **Bottom screen:** the toss tray (17 things), a thin heat bar and a pause button. Tap a
+- **Bottom screen:** the toss tray (16 things), a thin heat bar and a pause button. Tap a
   thing to toss it in, or drag and flick it upward to aim. The fairy refills the fire to
   full and the bomb goes off with a bang. Things come back a moment after they burn.
   Pause (the button, or START) holds the fire's strength while everything keeps moving.

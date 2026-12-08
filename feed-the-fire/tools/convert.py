@@ -967,8 +967,8 @@ def make_heart():
 
 def make_bomb():
     parts = []
-    solid(parts, outward(sphere(4, 8, 6)), Xf(), rgb(0x22222c))
-    solid(parts, outward(cylinder(1.4, 1.6, 1.4, 6)), Xf.of((0, 4.2, 0)), rgb(0x44444e))
+    solid(parts, outward(sphere(4, 8, 6)), Xf(), rgb(0x585c70))
+    solid(parts, outward(cylinder(1.4, 1.6, 1.4, 6)), Xf.of((0, 4.2, 0)), rgb(0x80849a))
     solid(parts, boxp(.5, 2.6, .5), Xf.of((.5, 6, 0), (0, 0, -.35)), rgb(0xd8c8a0))
     solid(parts, [([(-.9, 0, 0), (0, .9, 0), (.9, 0, 0), (0, -.9, 0)], [(0, 0)] * 4)], Xf.of((1.1, 7.4, .3)), rgb(0xffd84a), lit=False, cull='none')
     return dict(parts=parts, r=4)
@@ -1041,11 +1041,10 @@ ITEMS['fairy'] = make_fairy_bottle()
 ITEMS['pear_spooky'] = make_pear('spooky')
 ITEMS['pear_lying'] = make_pear('lying')
 ITEMS['ocarina'] = make_ocarina()
-ITEMS['deku_mask'] = make_glb_item('deku_mask', 13)
 for _n, _f in (('crate', make_crate), ('gem', make_crystal), ('chest', make_chest), ('pot', make_pot), ('heart', make_heart), ('bomb', make_bomb),
                ('wood_shield', make_wood_shield), ('coin', make_coin), ('stone', make_stone)):
     ITEMS[_n] = _f()
-ITEM_ORDER = ['log', 'twigs', 'fairy', 'paper', 'pear_spooky', 'pear_lying', 'ocarina', 'deku_mask', 'crate',
+ITEM_ORDER = ['log', 'twigs', 'fairy', 'paper', 'pear_spooky', 'pear_lying', 'ocarina', 'crate',
               'gem', 'chest', 'pot', 'heart', 'bomb', 'wood_shield', 'coin', 'stone']
 FUEL = {'log': (.4, 3), 'twigs': (.25, 2), 'fairy': (1, 1.4), 'paper': (.18, 1.1), 'pear_spooky': (.12, 2), 'pear_lying': (.12, 2),
         'ocarina': (.2, 2), 'deku_mask': (.3, 2.5), 'crate': (.45, 3),
@@ -1289,8 +1288,8 @@ TRAY = [('gem', COLS[0], ROWS[0], 'hidden', 0), ('chest', COLS[1], ROWS[0], 'hid
         ('fairy', COLS[3], ROWS[0] - 2, 'hidden', 0), ('ocarina', COLS[4], ROWS[0], 'hidden', 0), ('heart', COLS[5], ROWS[0], 'hidden', 0),
         ('twigs', COLS[0], ROWS[1], 'slot', 1), ('bomb', COLS[1], ROWS[1], 'hidden', 0), ('wood_shield', COLS[2], ROWS[1], 'hidden', 0),
         ('crate', COLS[3], ROWS[1], 'hidden', 0), ('coin', COLS[4], ROWS[1], 'hidden', 0), ('stone', COLS[5], ROWS[1], 'hidden', 0),
-        ('log', LAST[0], ROWS[2], 'slot', 0), ('pear_spooky', LAST[1], ROWS[2], 'hidden', 0), ('paper', LAST[2], ROWS[2], 'slot', 3),
-        ('pear_lying', LAST[3], ROWS[2], 'hidden', 0), ('deku_mask', LAST[4], ROWS[2], 'hidden', 0)]
+        ('log', COLS[1], ROWS[2], 'slot', 0), ('pear_spooky', COLS[2], ROWS[2], 'hidden', 0), ('paper', COLS[3], ROWS[2], 'slot', 3),
+        ('pear_lying', COLS[4], ROWS[2], 'hidden', 0)]
 assert len({t for t, *_ in TRAY}) == len(TRAY), 'every spot in the tray holds something different'
 BAR = (42, 9, 242, 12)   # heat bar box x0,y0,x1,y1: a thin line along the top
 BTN = (6, 1, 32, 20)     # pause button, left of the bar
