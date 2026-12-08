@@ -1040,6 +1040,7 @@ ITEMS['paper'] = make_paper()
 ITEMS['fairy'] = make_fairy_bottle()
 ITEMS['fairy_blue'] = make_fairy_bottle(0x2f6ad8, 0x2a5cc0, 0x9cc4ff)       # the game tints the fairy inside to match
 ITEMS['fairy_purple'] = make_fairy_bottle(0x8a3ad0, 0x7a30b8, 0xdab4ff)
+ITEMS['bottle'] = make_fairy_bottle(0x8aa8b8, 0x7c98a8, 0xeaf6fa)     # empty: for catching a loose fairy
 ITEMS['pear_spooky'] = make_pear('spooky')
 ITEMS['pear_lying'] = make_pear('lying')
 ITEMS['ocarina'] = make_ocarina()
@@ -1047,8 +1048,8 @@ for _n, _f in (('crate', make_crate), ('gem', make_crystal), ('chest', make_ches
                ('wood_shield', make_wood_shield), ('coin', make_coin), ('stone', make_stone)):
     ITEMS[_n] = _f()
 ITEM_ORDER = ['log', 'twigs', 'fairy', 'paper', 'pear_spooky', 'pear_lying', 'ocarina', 'crate',
-              'gem', 'chest', 'pot', 'heart', 'bomb', 'wood_shield', 'coin', 'stone', 'fairy_blue', 'fairy_purple']
-FUEL = {'log': (.4, 3), 'twigs': (.25, 2), 'fairy': (1, 1.4), 'fairy_blue': (1, 1.4), 'fairy_purple': (1, 1.4), 'paper': (.18, 1.1), 'pear_spooky': (.12, 2), 'pear_lying': (.12, 2),
+              'gem', 'chest', 'pot', 'heart', 'bomb', 'wood_shield', 'coin', 'stone', 'fairy_blue', 'fairy_purple', 'bottle']
+FUEL = {'log': (.4, 3), 'twigs': (.25, 2), 'fairy': (1, 1.4), 'fairy_blue': (1, 1.4), 'fairy_purple': (1, 1.4), 'bottle': (0, 1), 'paper': (.18, 1.1), 'pear_spooky': (.12, 2), 'pear_lying': (.12, 2),
         'ocarina': (.2, 2), 'deku_mask': (.3, 2.5), 'crate': (.45, 3),
         'gem': (.12, 1.2), 'chest': (.45, 3), 'pot': (.08, 1.2), 'heart': (.5, 1.5), 'bomb': (.35, .6), 'wood_shield': (.35, 2.6),
         'chicken': (.15, 1.5), 'coin': (.05, 1), 'stone': (.02, .8)}
@@ -1235,7 +1236,7 @@ def item_tris(t, xf, light=norm((-.4, .6, .8))):
 
 ICON = 42
 def render_icon(t):
-    view = {'log': (.45, -.35), 'twigs': (.6, .3), 'fairy': (.15, -.2), 'fairy_blue': (.15, -.2), 'fairy_purple': (.15, -.2), 'paper': (.3, .4), 'pear_spooky': (.2, .5), 'pear_lying': (.35, .3), 'ocarina': (.35, -.25),
+    view = {'log': (.45, -.35), 'twigs': (.6, .3), 'fairy': (.15, -.2), 'fairy_blue': (.15, -.2), 'fairy_purple': (.15, -.2), 'bottle': (.15, -.2), 'paper': (.3, .4), 'pear_spooky': (.2, .5), 'pear_lying': (.35, .3), 'ocarina': (.35, -.25),
             'deku_mask': (.15, .35), 'book': (.7, .5), 'crate': (.45, .6), 'heart': (.1, 0), 'coin': (.1, .25), 'wood_shield': (.1, .3), 'chicken': (.15, -.5), 'stone': (.1, .3), 'chest': (.42, .3), 'gem': (.15, .4), 'candle': (.25, .3), 'sock': (.15, .4), 'marshmallow': (.35, -.5)}.get(t, (.4, .45))
     xf = Xf.of(rot=(view[0], view[1], 0), order='YXZ') if False else Xf(mm(rx(view[0]), ry(view[1])))
     tris = item_tris(t, xf)
@@ -1291,7 +1292,8 @@ TRAY = [('gem', COLS[0], ROWS[0], 'hidden', 0), ('chest', COLS[1], ROWS[0], 'hid
         ('twigs', COLS[0], ROWS[1], 'slot', 1), ('bomb', COLS[1], ROWS[1], 'hidden', 0), ('wood_shield', COLS[2], ROWS[1], 'hidden', 0),
         ('crate', COLS[3], ROWS[1], 'hidden', 0), ('coin', COLS[4], ROWS[1], 'hidden', 0), ('stone', COLS[5], ROWS[1], 'hidden', 0),
         ('log', COLS[0], ROWS[2], 'slot', 0), ('pear_spooky', COLS[1], ROWS[2], 'hidden', 0), ('paper', COLS[2], ROWS[2], 'slot', 3),
-        ('pear_lying', COLS[3], ROWS[2], 'hidden', 0), ('fairy_blue', COLS[4], ROWS[2] - 2, 'hidden', 0), ('fairy_purple', COLS[5], ROWS[2] - 2, 'hidden', 0)]
+        ('pear_lying', COLS[3], ROWS[2], 'hidden', 0), ('fairy_blue', COLS[4], ROWS[2] - 2, 'hidden', 0), ('fairy_purple', COLS[5], ROWS[2] - 2, 'hidden', 0),
+        ('bottle', COLS[4], ROWS[2] - 2, 'hidden', 0)]   # shares the blue fairy's spot: only out while a tiny fairy is loose
 assert len({t for t, *_ in TRAY}) == len(TRAY), 'every spot in the tray holds something different'
 BAR = (42, 9, 242, 12)   # heat bar box x0,y0,x1,y1: a thin line along the top
 BTN = (6, 1, 32, 20)     # pause button, left of the bar

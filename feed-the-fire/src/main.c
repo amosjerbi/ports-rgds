@@ -23,6 +23,7 @@
 #define BOOST_START 0.7f    /* a fairy's bar starts here; feeding fills it, reaching max unlocks the next fairy */
 #define BOOST_END 0.25f     /* drained to here, the boost is over and the bar is red again */
 #define UNLOCK 0.995f       /* the bar counts as maxed */
+#define LOOSE_TIME 12.0f    /* seconds an escaped fairy floats around before it is gone for good */
 #define NSTEP 7       /* flame palettes between one colour and the next: orange -> blue -> purple */
 #define NPAL (2 * NSTEP + 1)
 #define G (-260.0f)
@@ -47,7 +48,7 @@ static int boost_kind;          /* 0 none, 1 blue, 2 purple */
 static float tint_t;            /* 0 orange, 1 blue, 2 purple: eased */
 static float blue_t;            /* tint_t / 2: how far past orange, for brightness */
 static inline int is_fairy(int t) { return t == IT_FAIRY || t == IT_FAIRY_BLUE || t == IT_FAIRY_PURPLE; }
-static inline int earned(int t) { return t == IT_FAIRY_BLUE || t == IT_FAIRY_PURPLE; }
+static inline int earned(int t) { return t == IT_FAIRY_BLUE || t == IT_FAIRY_PURPLE || t == IT_BOTTLE; }
 static inline float tint3(float a, float b, float c) { return tint_t < 1 ? a + (b - a) * tint_t : b + (c - b) * (tint_t - 1); }
 static volatile int vblanks;
 
@@ -354,20 +355,159 @@ static void throw_at(Item *it, float tx)
     it->state = ST_FLY;
 }
 
+static void sprite_quad(float x, float y, float z, float half, float rot, int texsize);
+/* the blue or purple fairy, out of its bottle: rises, loops round the arch, dives into the fire */
+#define WISP_RISE 0.6f
+#define WISP_LOOP 2.4f
+#define WISP_DIVE 0.5f
+static struct { int active, kind; float t, x, y, z, x0, y0, z0; } wisp;
+static u16 wisp_col(int k) { return k == 1 ? RGB15(12, 22, 31) : RGB15(24, 12, 31); }
+static void wisp_path(float t, float *x, float *y, float *z)
+{   /* a loop and a quarter round the fireplace opening, starting and ending at the top */
+    const float cx = 4, cy = 52, rx = 50, ry = 34, cz = 16;
+    float a = 1.5707963f + (t / WISP_LOOP) * 6.2831853f * 1.25f;
+    *x = cx + cosf(a) * rx; *y = cy + sinf(a) * ry; *z = cz + sinf(a * 2) * 4;
+}
+static void tick_wisp(float dt)
+{
+    if (!wisp.active) return;
+    wisp.t += dt;
+    float t = wisp.t, x, y, z;
+    if (t < WISP_RISE) {   /* out of the bottle up to the top of the loop */
+        float k = t / WISP_RISE, e = k * k * (3 - 2 * k);
+        float tx, ty, tz; wisp_path(0, &tx, &ty, &tz);
+        x = wisp.x0 + (tx - wisp.x0) * e; y = wisp.y0 + (ty - wisp.y0) * e + sinf(k * 3.14159f) * 8; z = wisp.z0 + (tz - wisp.z0) * e;
+    } else if (t < WISP_RISE + WISP_LOOP) wisp_path(t - WISP_RISE, &x, &y, &z);
+    else if (t < WISP_RISE + WISP_LOOP + WISP_DIVE) {   /* into the heart of the fire */
+        float k = (t - WISP_RISE - WISP_LOOP) / WISP_DIVE, e = k * k;
+        float sx, sy, sz; wisp_path(WISP_LOOP, &sx, &sy, &sz);
+        x = sx + (4 - sx) * e; y = sy + (36 - sy) * e; z = sz + (-12 - sz) * e;
+    } else {   /* in: the fire takes its colour */
+        wisp.active = 0;
+        if (wisp.kind >= boost_kind) boost_kind = wisp.kind;
+        heat = BOOST_START; last_feed = now_s;
+        for (int i = 0; i < 70; i++) spark(4, 36, -12, 1.6f, frand() < .6f ? wisp_col(wisp.kind) : RGB15(31, 31, 31));
+        for (int i = 0; i < 12; i++) ember();
+        crackle(8);
+        return;
+    }
+    wisp.x = x; wisp.y = y; wisp.z = z;
+    if (frand() < dt * 40) spark(x, y, z, .12f, frand() < .5f ? wisp_col(wisp.kind) : RGB15(31, 31, 31));   /* a sparkle trail */
+}
+static void draw_fairy_sprite(float x, float y, float z, int kind, float s, int id)
+{   /* a halo, four beating wings and a white heart, s = size */
+    float t = now_s;
+    glPolyFmt(POLY_ALPHA(26 + (int)(4 * sinf(t * 9))) | POLY_CULL_NONE | POLY_ID(id));
+    GFX_TEX_FORMAT = tex_param[TEX_FAIRYGLOW]; GFX_PAL_FORMAT = tex_pal[TEX_FAIRYGLOW];
+    glColor(wisp_col(kind));
+    sprite_quad(x, y, z, 9 * s, 0, 32);
+    GFX_TEX_FORMAT = 0;
+    glPolyFmt(POLY_ALPHA(22) | POLY_CULL_NONE | POLY_ID(id + 1));
+    glColor(kind == 1 ? RGB15(22, 28, 31) : RGB15(28, 22, 31));
+    float beat = .55f + .35f * sinf(t * 30);
+    for (int w = 0; w < 4; w++) {
+        float sx = w < 2 ? 1 : -1, up = (w & 1) ? -.5f : 1;
+        float rot = sx * (up > 0 ? .7f : 2.1f) * beat;
+        float len = (up > 0 ? 4.5f : 3.1f) * s;
+        sprite_quad(x + sx * len * .7f, y + up * len * .5f, z - .2f, len * .45f, rot, 16);
+    }
+    glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE | POLY_ID(id + 2));
+    glColor(RGB15(31, 31, 31));
+    sprite_quad(x, y, z + .3f, 1.6f * s, .785f, 16);
+}
+
+/* now and then during a boost the fairy slips out of the fire: the fire goes back to red and the
+   fairy floats round the room. An empty bottle thrown into the fire catches it and brings its
+   colour back; miss it and it flies away. */
+static int paused;   /* defined with the sound state below */
+static struct { int active, catching, kind; float t, x, y, z, ph, tx, ty, tz, ct, saved; } loose;
+#ifdef DEMO_FAIRY
+static float loose_wait = 3;   /* test builds: escapes soon and every time */
+#else
+static float loose_wait = 10;
+#endif
+static void unlock(int type);
+static void lock_type(int type)
+{
+    for (int i = 0; i < NUM_ITEMS; i++) if (items[i].type == type && items[i].state == ST_REST) { items[i].locked = 1; items[i].state = ST_GONE; }
+}
+static void tick_loose(float dt)
+{
+    if (!loose.active) {
+        if (!boost_kind || wisp.active || paused) return;
+        if ((loose_wait -= dt) > 0) return;
+        loose_wait = 12 + frand() * 8;
+#ifndef DEMO_FAIRY
+        if (frand() < .5f) return;   /* not every time */
+#endif
+        loose.active = 1; loose.catching = 0; loose.t = 0; loose.ph = frand() * 6;
+        loose.kind = boost_kind; loose.saved = heat;
+        loose.x = 4; loose.y = 38; loose.z = -10;
+        boost_kind = 0;   /* its colour leaves with it: the fire is red again */
+        unlock(IT_BOTTLE);
+        for (int i = 0; i < 30; i++) spark(4, 40, -10, .7f, wisp_col(loose.kind));
+        crackle(4);
+        return;
+    }
+    loose.t += dt;
+    int kind = loose.kind;
+    if (loose.catching) {   /* into the bottle */
+        loose.ct += dt;
+        float k = fminf_(1, loose.ct / .6f), e = k * k;
+        loose.x += (loose.tx - loose.x) * e; loose.y += (loose.ty - loose.y) * e; loose.z += (loose.tz - loose.z) * e;
+        if (k >= 1) {   /* caught, and back in the fire: its colour returns */
+            loose.active = 0;
+            boost_kind = kind;
+            heat = fmaxf_(loose.saved, BOOST_START); last_feed = now_s;
+            for (int i = 0; i < 60; i++) spark(loose.tx, loose.ty, loose.tz, 1.4f, frand() < .6f ? wisp_col(kind) : RGB15(31, 31, 31));
+            for (int i = 0; i < 10; i++) ember();
+            crackle(8);
+        }
+        return;
+    }
+    float t = loose.t, ph = loose.ph;
+    float wx = 4 + 72 * sinf(t * .37f + ph), wy = 64 + 24 * sinf(t * .61f + ph * 1.7f), wz = 18 + 8 * sinf(t * .5f + ph);
+    if (t < 1) {   /* out of the fire */
+        float k = t, e = k * k * (3 - 2 * k);
+        loose.x = 4 + (wx - 4) * e; loose.y = 38 + (wy - 38) * e; loose.z = -10 + (wz + 10) * e;
+    } else if (t < LOOSE_TIME) { loose.x = wx; loose.y = wy; loose.z = wz; }
+    else {   /* uncaught: off it goes, up and out of the room */
+        loose.y += dt * 60; loose.x += dt * 25 * (loose.x > 4 ? 1 : -1);
+        if (loose.y > 150) { loose.active = 0; lock_type(IT_BOTTLE); return; }
+    }
+    if (frand() < dt * 25) spark(loose.x, loose.y, loose.z, .08f, frand() < .5f ? wisp_col(kind) : RGB15(31, 31, 31));
+}
+
+static void draw_wisp(void)
+{
+    if (!wisp.active && !loose.active) return;
+    glPushMatrix();
+    glScalef32(inttof32(64), inttof32(64), inttof32(64));
+    if (wisp.active) draw_fairy_sprite(wisp.x, wisp.y, wisp.z, wisp.kind, 1, 43);
+    if (loose.active) draw_fairy_sprite(loose.x, loose.y, loose.z, loose.kind, .55f, 47);
+    glPopMatrix(1);
+}
+
 static void ignite(Item *it)
 {
     it->state = ST_BURN; it->t = 0; it->dur = BURN[it->type];
     it->restx = clampf(it->x, -16, 22); it->resty = 28 + it->r * .5f; it->restz = -14 + frand() * 4;
-    heat = fminf_(1, heat + FUEL[it->type] * FEED); last_feed = now_s;
+    if (!earned(it->type)) heat = fminf_(1, heat + FUEL[it->type] * FEED);
+    last_feed = now_s;
     for (int i = 0; i < 26; i++) spark(it->restx, it->resty, it->restz, 1, fire_spark());
     for (int i = 0; i < 8; i++) ember();
+    if (it->type == IT_BOTTLE && loose.active && !loose.catching) {   /* the loose fairy is drawn into the bottle */
+        loose.catching = 1; loose.ct = 0;
+        loose.tx = it->restx; loose.ty = it->resty; loose.tz = it->restz + 4;
+    }
     if (is_fairy(it->type)) {
         u16 fc = it->type == IT_FAIRY_BLUE ? RGB15(12, 22, 31) : it->type == IT_FAIRY_PURPLE ? RGB15(24, 12, 31) : RGB15(31, 17, 29);
         for (int i = 0; i < 50; i++) spark(it->restx, it->resty, it->restz, 1.3f, frand() < .6f ? fc : RGB15(31, 31, 31));
         int k = it->type == IT_FAIRY_BLUE ? 1 : it->type == IT_FAIRY_PURPLE ? 2 : 0;
-        if (k) {   /* the fire takes the fairy's colour, full and brighter, for a while */
-            if (k >= boost_kind) boost_kind = k;
-            heat = BOOST_START;
+        if (k) {   /* the fairy flies out, circles the fireplace, then dives in and recolours the fire */
+            wisp.active = 1; wisp.kind = k; wisp.t = 0;
+            wisp.x0 = it->restx; wisp.y0 = it->resty; wisp.z0 = it->restz + 6;
+            wisp.x = wisp.x0; wisp.y = wisp.y0; wisp.z = wisp.z0;
         }
     }
     if (it->type == IT_BOMB) {   /* a big bang: a burst of sparks, the bomb itself is gone at once */
@@ -1040,6 +1180,9 @@ int main(void)
     build_item_lists();
     init_items();
     init_mantel_ocarina();
+#ifdef DEMO_FAIRY
+    unlock(IT_FAIRY_BLUE);   /* test builds: start with the blue fairy earned */
+#endif
     init_fire();
     init_sound();
     init_tray();
@@ -1067,6 +1210,10 @@ int main(void)
         {   /* attract mode: toss the next thing on the ledge every couple of seconds */
             static float demo_t = 2;
             demo_t -= raw;
+#ifdef DEMO_FAIRY
+            if (demo_t <= 0 && loose.active && !loose.catching && loose.t > 3)   /* test builds: go for the loose fairy */
+                for (int j = 0; j < NUM_TRAY; j++) if (items[j].type == IT_BOTTLE && items[j].state == ST_REST) { demo_t = 2.2f; sel = j; toss(j, 4); }
+#endif
             if (demo_t <= 0) { demo_t = 2.2f; for (int k = 0; k < NUM_TRAY; k++) { int j = (sel + 1 + k) % NUM_TRAY; if (items[j].state == ST_REST) { sel = j; toss(j, 4 + (frand() - .5f) * 24); break; } } }
         }
 #endif
@@ -1092,6 +1239,8 @@ int main(void)
         if (puff_clock <= 0 && shown > .05f) { puff(); puff_clock = 1.7f - shown; }
         update_particles(dt);
         tick_items(raw);
+        tick_wisp(dt);
+        tick_loose(dt);
         tick_sound();
 
         fire_int = (.15f + 2.6f * shown) * fl * (1 + .7f * blue_t);   /* blue, then purple, burn brighter */
@@ -1123,6 +1272,7 @@ int main(void)
         draw_fire_plane();
         for (int i = 0; i < NUM_ITEMS; i++) draw_item(&items[i], 1);
         draw_particles();
+        draw_wisp();
         glFlush(GL_TRANS_MANUALSORT | GL_WBUFFERING);
 
         draw_heat_bar();
