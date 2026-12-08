@@ -17,7 +17,12 @@
 
 #define HOLD 5.0f     /* seconds the fire holds after a feed */
 #define DECAY 0.025f  /* then it drains this much a second: about 40 s from full to out */
-#define FEED 0.22f    /* each thing gives this share of its fuel (the gauge runs 0..1 over three bars) */
+#define FEED 0.55f    /* each thing gives this share of its fuel: building to full takes a few */
+#define BOOST_BLUE 20.0f    /* seconds a blue fairy's bar lasts with nothing fed */
+#define BOOST_PURPLE 25.0f  /* a purple fairy's (purple burns brighter still) */
+#define BOOST_START 0.7f    /* a fairy's bar starts here; feeding fills it, reaching max unlocks the next fairy */
+#define BOOST_END 0.25f     /* drained to here, the boost is over and the bar is red again */
+#define UNLOCK 0.995f       /* the bar counts as maxed */
 #define NSTEP 7       /* flame palettes between one colour and the next: orange -> blue -> purple */
 #define NPAL (2 * NSTEP + 1)
 #define G (-260.0f)
@@ -33,12 +38,16 @@ static inline float fminf_(float a, float b) { return a < b ? a : b; }
 static inline float fmaxf_(float a, float b) { return a > b ? a : b; }
 
 /* ------------------------------------------------------------------ fire state */
-static float heat = .1f, shown = .3f, last_feed = 0, now_s = 0;
-/* the gauge is three bars. The first fills the fire up (orange); a full first bar turns it
-   blue, a full second bar purple, and the third takes the purple to its brightest. */
-static float bar_shown = .1f;   /* the gauge as drawn; shown: the fire's strength 0..1 */
+static float heat = .3f, shown = .3f, last_feed = 0, now_s = 0;
+/* the blue and purple fairies turn the fire blue or purple for a while, full and brighter,
+   before it settles back to its usual orange-red */
+static float bar_shown = .3f;   /* the gauge as drawn; shown: the fire's strength 0..1 */
+static int boost_kind;          /* 0 none, 1 blue, 2 purple */
+
 static float tint_t;            /* 0 orange, 1 blue, 2 purple: eased */
 static float blue_t;            /* tint_t / 2: how far past orange, for brightness */
+static inline int is_fairy(int t) { return t == IT_FAIRY || t == IT_FAIRY_BLUE || t == IT_FAIRY_PURPLE; }
+static inline int earned(int t) { return t == IT_FAIRY_BLUE || t == IT_FAIRY_PURPLE; }
 static inline float tint3(float a, float b, float c) { return tint_t < 1 ? a + (b - a) * tint_t : b + (c - b) * (tint_t - 1); }
 static volatile int vblanks;
 
@@ -256,6 +265,7 @@ static void build_item_lists(void)
 enum { ST_REST, ST_FLY, ST_BURN, ST_GONE };
 typedef struct {
     int type, slot, hidden;  /* slot: 0..4 hearth slot, -1 otherwise; hidden: lives only in the tray until thrown */
+    int locked;              /* the blue and purple fairies: not in the tray until earned */
     int state;
     float x, y, z, vx, vy, vz;
     float rx, ry, rz, sx, sy, sz;   /* rotation and spin */
@@ -300,6 +310,7 @@ static void init_items(void)
         } else {   /* waits off screen, below the hearth, in line with its place in the tray */
             it->hidden = 1; it->state = ST_REST;
             it->homex = (tray[k].x - 128) / 2.7f;
+            if (earned(it->type)) { it->locked = 1; it->state = ST_GONE; }   /* appears when earned */
         }
     }
 }
@@ -350,8 +361,15 @@ static void ignite(Item *it)
     heat = fminf_(1, heat + FUEL[it->type] * FEED); last_feed = now_s;
     for (int i = 0; i < 26; i++) spark(it->restx, it->resty, it->restz, 1, fire_spark());
     for (int i = 0; i < 8; i++) ember();
-    if (it->type == IT_FAIRY)
-        for (int i = 0; i < 50; i++) spark(it->restx, it->resty, it->restz, 1.3f, frand() < .6f ? RGB15(31, 17, 29) : RGB15(31, 31, 31));
+    if (is_fairy(it->type)) {
+        u16 fc = it->type == IT_FAIRY_BLUE ? RGB15(12, 22, 31) : it->type == IT_FAIRY_PURPLE ? RGB15(24, 12, 31) : RGB15(31, 17, 29);
+        for (int i = 0; i < 50; i++) spark(it->restx, it->resty, it->restz, 1.3f, frand() < .6f ? fc : RGB15(31, 31, 31));
+        int k = it->type == IT_FAIRY_BLUE ? 1 : it->type == IT_FAIRY_PURPLE ? 2 : 0;
+        if (k) {   /* the fire takes the fairy's colour, full and brighter, for a while */
+            if (k >= boost_kind) boost_kind = k;
+            heat = BOOST_START;
+        }
+    }
     if (it->type == IT_BOMB) {   /* a big bang: a burst of sparks, the bomb itself is gone at once */
         for (int i = 0; i < 90; i++) spark(it->restx, it->resty, it->restz, 2.2f, frand() < .5f ? RGB15(31, 31, 20) : RGB15(31, 14, 4));
         for (int i = 0; i < 16; i++) ember();
@@ -365,6 +383,7 @@ static void recycle(Item *it)
 {
     it->state = ST_GONE;
     it->wait = it->slot >= 0 || it->hidden ? 1.2f : 6.0f;
+    if (earned(it->type)) it->locked = 1;   /* used up: earn it again */
 }
 
 static void step(Item *it, float dt)
@@ -402,7 +421,7 @@ static void tick_items(float raw)
 {
     for (int i = 0; i < NUM_ITEMS; i++) {
         Item *it = &items[i];
-        if (it->state != ST_GONE) continue;
+        if (it->state != ST_GONE || it->locked) continue;
         it->wait -= raw;
         if (it->wait > 0) continue;
         if (it->slot >= 0) spawn_slot(it, 1);
@@ -484,11 +503,11 @@ static void draw_item(const Item *it, int translucent_pass)
         if (plist[p][1]) glCallList(plist[p][1]);
     }
     glPopMatrix(1);
-    if (it->type == IT_FAIRY) draw_fairy(it, translucent_pass);
+    if (is_fairy(it->type)) draw_fairy(it, translucent_pass);
     glPopMatrix(1);
 }
 
-/* the fairy fluttering inside the bottle: a white spark, a pink halo and four beating wings */
+/* the fairy fluttering inside the bottle: a white spark, a pink/blue/purple halo and four beating wings */
 static void quad(float x0, float y0, float x1, float y1, float z)
 {
     glBegin(GL_QUADS);
@@ -518,7 +537,7 @@ static void draw_fairy(const Item *it, int translucent_pass)
         if (a < 1) { glPopMatrix(1); return; }
         glPolyFmt(POLY_ALPHA(a) | POLY_CULL_NONE | POLY_ID(41));
         GFX_TEX_FORMAT = tex_param[TEX_FAIRYGLOW]; GFX_PAL_FORMAT = tex_pal[TEX_FAIRYGLOW];
-        glColor(RGB15(31, 19, 30));
+        glColor(it->type == IT_FAIRY_BLUE ? RGB15(12, 22, 31) : it->type == IT_FAIRY_PURPLE ? RGB15(24, 12, 31) : RGB15(31, 19, 30));
         glBegin(GL_QUADS);
         int S = inttot16(32);
         glTexCoord2t16(0, 0); glVertex3v16(floattov16(-3.5f), floattov16(3.5f), floattov16(.6f));
@@ -528,7 +547,7 @@ static void draw_fairy(const Item *it, int translucent_pass)
         /* wings */
         bind_tex(-1);
         glPolyFmt(POLY_ALPHA((int)(24 * burn) + 1) | POLY_CULL_NONE | POLY_ID(42));
-        glColor(RGB15(31, 25, 30));
+        glColor(it->type == IT_FAIRY_BLUE ? RGB15(22, 28, 31) : it->type == IT_FAIRY_PURPLE ? RGB15(28, 22, 31) : RGB15(31, 25, 30));
         float beat = sinf(t * 28) * .9f;
         static const float W[4][3] = { { 1, .5f, 2.4f }, { 1, -.4f, 1.6f }, { -1, .5f, 2.4f }, { -1, -.4f, 1.6f } };
         for (int w = 0; w < 4; w++) {
@@ -836,28 +855,24 @@ static void init_tray(void)
 }
 
 static void draw_heat_bar(void)
-{   /* three bars in a row: orange, blue, purple, each filling in turn */
+{
     static int last = -1;
-    int w = BAR_X1 - BAR_X0, gap = 3, seg = (w - 2 * gap) / 3;
-    int fill = (int)(bar_shown * 3 * seg + .5f);
+    int w = BAR_X1 - BAR_X0, fill = (int)(bar_shown * w + .5f);
     int flick = (vblanks >> 2) & 3;
-    int key = fill * 4 + flick;
+    int tq = (int)(tint_t * 16 + .5f);   /* the bar takes the fire's colour */
+    int key = (fill * 4 + flick) * 64 + tq;
     if (key == last) return;
     last = key;
-    static const float col[3][2][3] = {   /* per bar: colour at its start, at its end */
-        { {1, .35f, .08f}, {1, .9f, .63f} }, { {.15f, .45f, 1}, {.6f, .9f, 1} }, { {.6f, .2f, 1}, {1, .7f, 1} } };
     for (int y = BAR_Y0; y <= BAR_Y1; y++) {
         u16 *row = sub_bmp + y * 256;
         for (int x = 0; x < w; x++) {
-            int s_ = x / (seg + gap), xs = x - s_ * (seg + gap);
             u16 c;
-            if (s_ > 2 || xs >= seg) c = RGB15(1, 1, 3);                    /* the gaps between bars */
-            else if (s_ * seg + xs < fill) {
-                float k = xs / (float)seg;
-                float r = col[s_][0][0] + (col[s_][1][0] - col[s_][0][0]) * k;
-                float g = col[s_][0][1] + (col[s_][1][1] - col[s_][0][1]) * k;
-                float b = col[s_][0][2] + (col[s_][1][2] - col[s_][0][2]) * k * k;
-                if (y == BAR_Y0 || ((x + flick) & 7) == 0) { r = fminf_(1, r + .1f); g = fminf_(1, g + .12f); b = fminf_(1, b + .1f); }
+            if (x < fill) {   /* ember red -> amber -> cream along the bar (blue or purple during a fairy's boost) */
+                float k = x / (float)w;
+                float r0 = tint3(1, .15f, .6f), g0 = tint3(.35f, .45f, .2f), b0 = tint3(.08f, 1, 1);
+                float r1 = tint3(1, .6f, 1), g1 = tint3(.9f, .9f, .7f), b1 = tint3(.63f, 1, 1);
+                float r = r0 + (r1 - r0) * k, g = g0 + (g1 - g0) * k, b = b0 + (b1 - b0) * k * k;
+                if (y == BAR_Y0 || ((x + flick) & 7) == 0) { r = fminf_(1, r + .08f); g = fminf_(1, g + .12f); b = fminf_(1, b + .1f); }
                 c = col15(r, g, b);
             } else c = RGB15(4, 2, 5);
             row[BAR_X0 + x] = c | BIT(15);
@@ -894,10 +909,20 @@ static void update_tray_sprites(void)
         if (k == held) { x = drag_x; y = drag_y; }
         else if (k == sel && avail && held < 0) y -= 2 + ((vblanks >> 3) & 1) * 2;
         oamSet(&oamSub, k, x - 32, y - 32, 0, 0, SpriteSize_64x64, SpriteColorFormat_256Color,
-               icon_gfx[tray[k].type], -1, false, false, false, false, false);
+               icon_gfx[tray[k].type], -1, false, it->locked, false, false, false);
         oamSub.oamMemory[k].blendMode = (avail || k == held) ? OBJMODE_NORMAL : OBJMODE_BLENDED;
     }
     oamUpdate(&oamSub);
+}
+
+static void unlock(int type)
+{
+    for (int i = 0; i < NUM_ITEMS; i++) {
+        Item *it = &items[i];
+        if (it->type != type || !it->locked) continue;
+        it->locked = 0; it->state = ST_REST; it->scale = 1;
+        crackle(3);
+    }
 }
 
 static void toss(int k, float tx)
@@ -931,7 +956,7 @@ static void handle_input(void)
             for (int k = 0; k < NUM_TRAY; k++) {
                 int ox = tray[k].x - tray[sel].x, oy = tray[k].y - tray[sel].y;
                 int along = ox * dx + oy * dy, across = dx ? abs(oy) : abs(ox);
-                if (k == sel || along <= 0 || across > along) continue;
+                if (k == sel || along <= 0 || across > along || items[item_of_tray(k)].locked) continue;
                 int d = along + across * 3;
                 if (d < bestd) { bestd = d; best = k; }
             }
@@ -1049,14 +1074,17 @@ int main(void)
         /* the fire holds for a while after each feed, then dies down */
         if (paused) last_feed = now_s;   /* held: no dying down while paused */
         else if (now_s - last_feed > HOLD) heat = fmaxf_(0, heat - DECAY * raw);
-        bar_shown += (heat - bar_shown) * fminf_(1, raw * 3);
-        {
-            float g3 = heat * 3;                          /* 0..3 bars */
-            int tier = g3 >= 2 ? 2 : g3 >= 1 ? 1 : 0;     /* colour earned by the full bars */
-            shown += (fminf_(1, g3) - shown) * fminf_(1, raw * 3);
-            tint_t += ((float)tier - tint_t) * fminf_(1, raw * 1.5f);
-            blue_t = tint_t * .5f + (tier == 2 ? (g3 - 2) * .25f : 0);   /* the third bar brightens the purple further */
+        if (boost_kind) {   /* a fairy's colour: the fire burns full while its bar drains (feeding fills it) */
+            last_feed = now_s;
+            if (!paused) heat -= (BOOST_START - BOOST_END) / (boost_kind == 2 ? BOOST_PURPLE : BOOST_BLUE) * raw;
+            if (heat <= BOOST_END) { heat = BOOST_END; boost_kind = 0; }
         }
+        /* a maxed red bar earns the blue fairy; a maxed blue bar, the purple one */
+        if (heat >= UNLOCK && boost_kind < 2) unlock(boost_kind ? IT_FAIRY_PURPLE : IT_FAIRY_BLUE);
+        bar_shown += (heat - bar_shown) * fminf_(1, raw * 3);
+        shown += ((boost_kind ? 1 : heat) - shown) * fminf_(1, raw * 3);
+        tint_t += ((float)boost_kind - tint_t) * fminf_(1, raw * 1.5f);
+        blue_t = tint_t * .5f;   /* blue burns brighter, purple brighter still */
         fire_pal = fire_pal0 + (int)(tint_t * NSTEP + .5f) * 4;   /* palette base is in 16-byte steps */
         float fl = 1 + sinf(now_s * 13) * .05f + sinf(now_s * 29) * .04f + (frand() - .5f) * .05f;
         if (frand() < (.6f + 5 * shown) * dt) ember();

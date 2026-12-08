@@ -619,19 +619,19 @@ def make_paper():
     parts = []; item_part(parts, polys, None, rgb(0xf3e6c4))
     return dict(parts=parts, r=3)
 
-def make_fairy_bottle():
+def make_fairy_bottle(rim=0x5d9ccc, base=0x5aa0c8, glass=0xcdeef8):
     parts = []
     body = Xf.of(rot=(0, 0, -.35), scale=(1.45, 1.45, 1.45))
     prof = [(0, -5), (3.1, -5), (3.6, -4.3), (3.8, .8), (2.5, 3.1), (1.55, 3.7), (1.5, 5.1), (1.95, 5.4), (1.95, 5.9), (0, 5.9)]
     shell = outward(lathe(prof, 8), (0, .5, 0))
     rimxf = body * Xf.of(scale=(1.08, 1.08, 1.08))
-    item_part(parts, [([rimxf.p(p) for p in q], uv) for q, uv in shell], None, rgb(0x5d9ccc), lit=False, cull='front')
+    item_part(parts, [([rimxf.p(p) for p in q], uv) for q, uv in shell], None, rgb(rim), lit=False, cull='front')
     wxf = body * Xf.of((0, -4.4, 0))
-    item_part(parts, [([wxf.p(p) for p in q], uv) for q, uv in outward(cylinder(3.3, 3.0, .9, 10))], None, rgb(0x5aa0c8))
+    item_part(parts, [([wxf.p(p) for p in q], uv) for q, uv in outward(cylinder(3.3, 3.0, .9, 10))], None, rgb(base))
     cxf = body * Xf.of((0, 6.3, 0))
     item_part(parts, [([cxf.p(p) for p in q], uv) for q, uv in outward(cylinder(1.75, 1.4, 2.6, 8))], None, rgb(0xa87a48))
     # the glass goes last: it is see-through (the fairy is drawn by the game, between the two)
-    item_part(parts, [([body.p(p) for p in q], uv) for q, uv in shell], None, rgb(0xcdeef8), alpha=16, emis=rgb(0x22404a), cull='none')
+    item_part(parts, [([body.p(p) for p in q], uv) for q, uv in shell], None, rgb(glass), alpha=16, emis=rgb(0x22404a), cull='none')
     return dict(parts=parts, r=7.3)
 
 def make_pear(kind):
@@ -1038,6 +1038,8 @@ ITEMS['log'] = make_log()
 ITEMS['twigs'] = make_twigs()
 ITEMS['paper'] = make_paper()
 ITEMS['fairy'] = make_fairy_bottle()
+ITEMS['fairy_blue'] = make_fairy_bottle(0x2f6ad8, 0x2a5cc0, 0x9cc4ff)       # the game tints the fairy inside to match
+ITEMS['fairy_purple'] = make_fairy_bottle(0x8a3ad0, 0x7a30b8, 0xdab4ff)
 ITEMS['pear_spooky'] = make_pear('spooky')
 ITEMS['pear_lying'] = make_pear('lying')
 ITEMS['ocarina'] = make_ocarina()
@@ -1045,8 +1047,8 @@ for _n, _f in (('crate', make_crate), ('gem', make_crystal), ('chest', make_ches
                ('wood_shield', make_wood_shield), ('coin', make_coin), ('stone', make_stone)):
     ITEMS[_n] = _f()
 ITEM_ORDER = ['log', 'twigs', 'fairy', 'paper', 'pear_spooky', 'pear_lying', 'ocarina', 'crate',
-              'gem', 'chest', 'pot', 'heart', 'bomb', 'wood_shield', 'coin', 'stone']
-FUEL = {'log': (.4, 3), 'twigs': (.25, 2), 'fairy': (1, 1.4), 'paper': (.18, 1.1), 'pear_spooky': (.12, 2), 'pear_lying': (.12, 2),
+              'gem', 'chest', 'pot', 'heart', 'bomb', 'wood_shield', 'coin', 'stone', 'fairy_blue', 'fairy_purple']
+FUEL = {'log': (.4, 3), 'twigs': (.25, 2), 'fairy': (1, 1.4), 'fairy_blue': (1, 1.4), 'fairy_purple': (1, 1.4), 'paper': (.18, 1.1), 'pear_spooky': (.12, 2), 'pear_lying': (.12, 2),
         'ocarina': (.2, 2), 'deku_mask': (.3, 2.5), 'crate': (.45, 3),
         'gem': (.12, 1.2), 'chest': (.45, 3), 'pot': (.08, 1.2), 'heart': (.5, 1.5), 'bomb': (.35, .6), 'wood_shield': (.35, 2.6),
         'chicken': (.15, 1.5), 'coin': (.05, 1), 'stone': (.02, .8)}
@@ -1086,7 +1088,7 @@ def radial(size, stops):
                     im.putpixel((x, y), tuple(int(c0[i] + (c1[i] - c0[i]) * k) for i in range(4))); break
     return im
 TEX.add_a5i3('ember', radial(16, [(0, (255, 255, 255, 255)), (.3, (255, 255, 255, 255)), (.36, (255, 190, 90, 140)), (1, (255, 120, 30, 0))]))
-TEX.add_a5i3('fairyglow', radial(32, [(0, (255, 255, 255, 255)), (.28, (255, 255, 255, 255)), (.34, (255, 130, 235, 230)), (.5, (240, 110, 220, 90)), (1, (220, 90, 210, 0))]))
+TEX.add_a5i3('fairyglow', radial(32, [(0, (255, 255, 255, 255)), (.28, (255, 255, 255, 255)), (.34, (250, 250, 250, 230)), (.5, (230, 230, 230, 90)), (1, (210, 210, 210, 0))]))
 
 def puff_rows():
     S = 32; im = Image.new('P', (S * 4, S * 4), 0); d = ImageDraw.Draw(im); k = S * 4 / 128
@@ -1233,7 +1235,7 @@ def item_tris(t, xf, light=norm((-.4, .6, .8))):
 
 ICON = 42
 def render_icon(t):
-    view = {'log': (.45, -.35), 'twigs': (.6, .3), 'fairy': (.15, -.2), 'paper': (.3, .4), 'pear_spooky': (.2, .5), 'pear_lying': (.35, .3), 'ocarina': (.35, -.25),
+    view = {'log': (.45, -.35), 'twigs': (.6, .3), 'fairy': (.15, -.2), 'fairy_blue': (.15, -.2), 'fairy_purple': (.15, -.2), 'paper': (.3, .4), 'pear_spooky': (.2, .5), 'pear_lying': (.35, .3), 'ocarina': (.35, -.25),
             'deku_mask': (.15, .35), 'book': (.7, .5), 'crate': (.45, .6), 'heart': (.1, 0), 'coin': (.1, .25), 'wood_shield': (.1, .3), 'chicken': (.15, -.5), 'stone': (.1, .3), 'chest': (.42, .3), 'gem': (.15, .4), 'candle': (.25, .3), 'sock': (.15, .4), 'marshmallow': (.35, -.5)}.get(t, (.4, .45))
     xf = Xf.of(rot=(view[0], view[1], 0), order='YXZ') if False else Xf(mm(rx(view[0]), ry(view[1])))
     tris = item_tris(t, xf)
@@ -1246,10 +1248,10 @@ def render_icon(t):
     covered = raster([(tr[0], tr[1], -1, [(1, 1, 1)] * 3, 1) for tr in tris], ICON, ICON, pr, bg=(0, 0, 0))
     a = np.array(covered)[..., 0] > 128
     arr = np.array(im); arr[..., 3] = np.where(a, 255, 0)
-    if t == 'fairy':   # the fairy inside: a pink glow
+    if t.startswith('fairy'):   # the fairy inside: a pink, blue or purple glow
         yy, xx = np.mgrid[0:ICON, 0:ICON]; d = np.hypot(xx - ICON / 2 + 1, yy - ICON / 2 - 1)
         g = np.clip(1 - d / 9, 0, 1)[..., None]
-        arr[..., :3] = np.clip(arr[..., :3] * (1 - g) + np.array([255, 150, 240]) * g, 0, 255)
+        arr[..., :3] = np.clip(arr[..., :3] * (1 - g) + np.array({'fairy': [255, 150, 240], 'fairy_blue': [110, 190, 255], 'fairy_purple': [200, 110, 255]}[t]) * g, 0, 255)
         arr[d < 2.5, :3] = 255
     return Image.fromarray(arr.astype(np.uint8), 'RGBA')
 
@@ -1288,8 +1290,8 @@ TRAY = [('gem', COLS[0], ROWS[0], 'hidden', 0), ('chest', COLS[1], ROWS[0], 'hid
         ('fairy', COLS[3], ROWS[0] - 2, 'hidden', 0), ('ocarina', COLS[4], ROWS[0], 'hidden', 0), ('heart', COLS[5], ROWS[0], 'hidden', 0),
         ('twigs', COLS[0], ROWS[1], 'slot', 1), ('bomb', COLS[1], ROWS[1], 'hidden', 0), ('wood_shield', COLS[2], ROWS[1], 'hidden', 0),
         ('crate', COLS[3], ROWS[1], 'hidden', 0), ('coin', COLS[4], ROWS[1], 'hidden', 0), ('stone', COLS[5], ROWS[1], 'hidden', 0),
-        ('log', COLS[1], ROWS[2], 'slot', 0), ('pear_spooky', COLS[2], ROWS[2], 'hidden', 0), ('paper', COLS[3], ROWS[2], 'slot', 3),
-        ('pear_lying', COLS[4], ROWS[2], 'hidden', 0)]
+        ('log', COLS[0], ROWS[2], 'slot', 0), ('pear_spooky', COLS[1], ROWS[2], 'hidden', 0), ('paper', COLS[2], ROWS[2], 'slot', 3),
+        ('pear_lying', COLS[3], ROWS[2], 'hidden', 0), ('fairy_blue', COLS[4], ROWS[2] - 2, 'hidden', 0), ('fairy_purple', COLS[5], ROWS[2] - 2, 'hidden', 0)]
 assert len({t for t, *_ in TRAY}) == len(TRAY), 'every spot in the tray holds something different'
 BAR = (42, 9, 242, 12)   # heat bar box x0,y0,x1,y1: a thin line along the top
 BTN = (6, 1, 32, 20)     # pause button, left of the bar

@@ -4,21 +4,22 @@ A cosy hearth toy: a low-poly fireplace lit only by its own fire. Toss things in
 watch it roar, then die down again. A native Nintendo DS port of a three.js web page
 built from a Blockbench model.
 
-![melonDS](screens/melonds-blue.png)
+![melonDS](screens/melonds-unlock.png)
 
 - **Top screen:** the hearth in 3D: the Blockbench fireplace, carved mantel beam,
   shield, sword and ocarina, hanging banners and clay pots, with the page's cartoon flame,
   embers, sparks and smoke puffs. The flame is the page's shader run on the CPU into a
   32x32 texture; the room is lit offline per vertex and re-coloured every frame by the
   fire's live strength.
-- **Bottom screen:** the toss tray (16 things), a three-part heat gauge and a pause button.
-  Tap a thing to toss it in, or drag and flick it upward to aim. The fairy gives a big
-  boost and the bomb goes off with a bang. Things come back a moment after they burn.
-- **Build the fire:** the first bar grows the fire (orange); fill it and the fire turns
-  blue, fill the second and it turns purple, and the third takes it to its brightest.
-  Each colour lights the room in its own tint. Left alone, the fire holds a few seconds,
-  then the gauge drains slowly and the colours step back down. Pause (the button, or
-  START) holds the gauge while everything keeps moving.
+- **Bottom screen:** the toss tray, a heat bar and a pause button. Tap a thing to toss it
+  in, or drag and flick it upward to aim. The fairy gives a big boost and the bomb goes off
+  with a bang. Things come back a moment after they burn.
+- **Build the fire:** fill the red bar to max and a blue fairy bottle appears in the tray.
+  Throw it and the fire turns blue and burns brighter, with a blue bar that drains slowly;
+  keep feeding to fill it, and maxing it brings out a purple fairy, for a brighter purple
+  fire. When a boost runs out the fire settles back to red. Each colour lights the room in
+  its own tint. Left alone, the fire holds a few seconds and then dies down slowly. Pause
+  (the button, or START) holds it while everything keeps moving.
 - **Sound:** a looping fire recording (`tools/src_assets/fire_loop.mp3`, baked to 8-bit
   PCM) that swells with the fire, plus small crackles when things land.
 
