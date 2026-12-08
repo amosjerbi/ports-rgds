@@ -4,7 +4,7 @@ A cosy hearth toy: a low-poly fireplace lit only by its own fire. Toss things in
 watch it roar, then die down again. A native Nintendo DS port of a three.js web page
 built from a Blockbench model.
 
-![melonDS](screens/melonds.png)
+![melonDS](screens/melonds-2026-12.png)
 
 - **Top screen:** the hearth in 3D: the Blockbench fireplace, carved mantel beam,
   shield, sword and ocarina, hanging banners and clay pots, with the page's cartoon flame,
