@@ -15,8 +15,11 @@
 #include <string.h>
 #include "scene_data.h"
 
-#define HOLD 5.0f
-#define DECAY 0.1f
+#define HOLD 5.0f     /* seconds the fire holds after a feed */
+#define DECAY 0.025f  /* then it drains this much a second: about 40 s from full to out */
+#define FEED 0.22f    /* each thing gives this share of its fuel (the gauge runs 0..1 over three bars) */
+#define NSTEP 7       /* flame palettes between one colour and the next: orange -> blue -> purple */
+#define NPAL (2 * NSTEP + 1)
 #define G (-260.0f)
 #define HEARTH 10.0f
 #define FUEL item_fuel   /* per thing: tools/convert.py */
@@ -30,12 +33,18 @@ static inline float fminf_(float a, float b) { return a < b ? a : b; }
 static inline float fmaxf_(float a, float b) { return a > b ? a : b; }
 
 /* ------------------------------------------------------------------ fire state */
-static float heat = .55f, shown = .55f, last_feed = 0, now_s = 0;
+static float heat = .1f, shown = .3f, last_feed = 0, now_s = 0;
+/* the gauge is three bars. The first fills the fire up (orange); a full first bar turns it
+   blue, a full second bar purple, and the third takes the purple to its brightest. */
+static float bar_shown = .1f;   /* the gauge as drawn; shown: the fire's strength 0..1 */
+static float tint_t;            /* 0 orange, 1 blue, 2 purple: eased */
+static float blue_t;            /* tint_t / 2: how far past orange, for brightness */
+static inline float tint3(float a, float b, float c) { return tint_t < 1 ? a + (b - a) * tint_t : b + (c - b) * (tint_t - 1); }
 static volatile int vblanks;
 
 /* ------------------------------------------------------------------ textures (manual VRAM layout) */
 static u32 tex_param[NUM_TEXTURES], tex_pal[NUM_TEXTURES];
-static u32 fire_param, fire_pal;
+static u32 fire_param, fire_pal, fire_pal0;
 static u32 puff_pal_base[3];
 #define TEXVRAM ((vu16 *)VRAM_A)      /* bank A: texture slot 0 */
 #define PALVRAM ((vu16 *)VRAM_E)      /* bank E: texture palettes */
@@ -81,8 +90,22 @@ static void upload_textures(void)
     }
     /* the flame: A3I5 32x32 in bank B (texture slot 1), rewritten every frame */
     poff = (poff + 15) & ~15u;
-    copy16(PALVRAM + poff / 2, fire_palette, 64);
-    fire_pal = poff >> 4;
+    {   /* NPAL copies of the flame palette: orange, easing to blue, easing to purple */
+        static const u8 key[3][4][3] = {
+            { {31, 29, 19}, {31, 23, 7}, {31, 28, 17}, {31, 13, 2} },     /* orange (the page's) */
+            { {24, 30, 31}, {8, 20, 31}, {18, 27, 31}, {2, 8, 28} },      /* blue */
+            { {31, 24, 31}, {22, 8, 31}, {28, 18, 31}, {14, 2, 24} } };   /* purple */
+        for (int s = 0; s < NPAL; s++) {
+            int k = s / NSTEP < 2 ? s / NSTEP : 1, f = s - k * NSTEP;   /* between key k and k+1, f/NSTEP of the way */
+            u16 pal[32] = { 0 };
+            for (int i = 0; i < 4; i++) {
+                const u8 *a = key[k][i], *b = key[k + 1][i];
+                pal[i] = RGB15(a[0] + (b[0] - a[0]) * f / NSTEP, a[1] + (b[1] - a[1]) * f / NSTEP, a[2] + (b[2] - a[2]) * f / NSTEP);
+            }
+            copy16(PALVRAM + (poff + s * 64) / 2, pal, 64);
+        }
+    }
+    fire_pal = fire_pal0 = poff >> 4;
     fire_param = (0x20000 >> 3) | (size_code(32) << 20) | (size_code(32) << 23) | (1u << 26);
     memset(fire_px, 0, sizeof fire_px);
     copy16((vu16 *)VRAM_B, fire_px, sizeof fire_px);
@@ -151,14 +174,16 @@ static void hsl2rgb(float h, float s, float l, float *o)
 }
 static I3 q8(float r, float g, float b) { I3 c = { (int)(r * 256), (int)(g * 256), (int)(b * 256) }; return c; }
 
+static u32 inv31[1024];   /* 31/m in Q16 */
 static void relight_static(float glow, float decor)
 {
+    if (!inv31[1023]) for (int m = 1; m < 1024; m++) inv31[m] = (31u << 16) / m;
     L_decor = (int)(clampf(decor, 0, 1) * 256);
-    L_amb = q8(.44f * amb_int, .44f * amb_int, .72f * amb_int);
+    L_amb = q8(tint3(.44f, .3f, .5f) * amb_int, tint3(.44f, .42f, .3f) * amb_int, tint3(.72f, .85f, .85f) * amb_int);
     L_fill = q8(.5f * .25f, .565f * .25f, 1.0f * .25f);
     L_fire = q8(fire_rgb[0] * fire_int, fire_rgb[1] * fire_int, fire_rgb[2] * fire_int);
-    L_mantel = q8(1.0f * mantel_int, .69f * mantel_int, .44f * mantel_int);
-    L_glow = q8(1.2f * glow, .36f * glow, .06f * glow);
+    L_mantel = q8(tint3(1, .3f, .75f) * mantel_int, tint3(.69f, .45f, .3f) * mantel_int, tint3(.44f, 1, 1) * mantel_int);
+    L_glow = q8(tint3(1.2f, .3f, .9f) * glow, tint3(.36f, .36f, .3f) * glow, tint3(.06f, 1.3f, 1.1f) * glow);
     for (int b = 0; b < NUM_SBATCHES; b++) {
         const SBatch *sb = &static_batches[b];
         u32 *w = slist[b] + 4;
@@ -174,9 +199,11 @@ static void relight_static(float glow, float decor)
                 int ib = L_amb.b + ((L_fill.b * v->fill + L_fire.b * v->fire + L_mantel.b * v->mantel) >> 8);
                 if (mode == MODE_GLOW) { ir += L_glow.r; ig += L_glow.g; ib += L_glow.b; }
                 r = (v->r * ir) >> 11; g = (v->g * ig) >> 11; bl = (v->b * ib) >> 11;
-                if (r > 31) r = 31;
-                if (g > 31) g = 31;
-                if (bl > 31) bl = 31;
+                int m = r > g ? r : g; if (bl > m) m = bl;
+                if (m > 31) {   /* too bright: scale all three down together so the light keeps its colour */
+                    int k = inv31[m < 1023 ? m : 1023];
+                    r = (r * k) >> 16; g = (g * k) >> 16; bl = (bl * k) >> 16;
+                }
             }
             *w = r | (g << 5) | (bl << 10);
         }
@@ -242,6 +269,7 @@ static Item mantel_fairy;     /* a fairy bottle beside the shield */
 
 static void spark(float x, float y, float z, float power, u16 col);
 static void ember(void);
+static u16 fire_spark(void);
 static void crackle(int n);
 static void whoosh(void);
 
@@ -319,8 +347,8 @@ static void ignite(Item *it)
 {
     it->state = ST_BURN; it->t = 0; it->dur = BURN[it->type];
     it->restx = clampf(it->x, -16, 22); it->resty = 28 + it->r * .5f; it->restz = -14 + frand() * 4;
-    heat = fminf_(1, heat + FUEL[it->type]); last_feed = now_s;
-    for (int i = 0; i < 26; i++) spark(it->restx, it->resty, it->restz, 1, RGB15(31, 25, 9));
+    heat = fminf_(1, heat + FUEL[it->type] * FEED); last_feed = now_s;
+    for (int i = 0; i < 26; i++) spark(it->restx, it->resty, it->restz, 1, fire_spark());
     for (int i = 0; i < 8; i++) ember();
     if (it->type == IT_FAIRY)
         for (int i = 0; i < 50; i++) spark(it->restx, it->resty, it->restz, 1.3f, frand() < .6f ? RGB15(31, 17, 29) : RGB15(31, 31, 31));
@@ -365,7 +393,7 @@ static void step(Item *it, float dt)
         float k = fminf_(1, it->t / it->dur), a = fminf_(1, dt * 8);
         it->x += (it->restx - it->x) * a; it->y += (it->resty - it->y) * a; it->z += (it->restz - it->z) * a;
         it->scale = k < .6f ? 1 : 1 - (k - .6f) / .4f * .95f;
-        if (frand() < dt * 20) spark(it->x, it->y, it->z, .5f, RGB15(31, 25, 9));
+        if (frand() < dt * 20) spark(it->x, it->y, it->z, .5f, fire_spark());
         if (k >= 1) recycle(it);
     }
 }
@@ -528,6 +556,10 @@ typedef struct { float x, y, z, vx, vy, vz, life, max, size, ph, rot, spin; u16 
 static Part embers[NEMBER], sparks[NSPARK], puffs[NPUFF];
 static Part *free_part(Part *a, int n) { for (int i = 0; i < n; i++) if (a[i].life <= 0) return &a[i]; return 0; }
 
+static u16 fire_spark(void)
+{
+    return col15(tint3(1, .55f, .95f), tint3(.8f, .85f, .55f), tint3(.3f, 1, 1));
+}
 static void ember(void)
 {
     Part *s = free_part(embers, NEMBER);
@@ -535,7 +567,9 @@ static void ember(void)
     s->x = 4 + (frand() - .5f) * 64; s->y = 26 + frand() * 36; s->z = -20 + frand() * 6;
     s->vx = (frand() - .5f) * 2; s->vy = 2 + frand() * 4 + 4 * shown; s->vz = 0;
     s->max = s->life = 4 + frand() * 3; s->size = 2.4f + frand() * 1.4f; s->ph = frand() * 6;
-    s->col = frand() < .5f ? RGB15(31, 20, 5) : RGB15(31, 24, 7);
+    s->col = tint_t > 1.5f ? (frand() < .5f ? RGB15(24, 12, 31) : RGB15(30, 22, 31))
+           : tint_t > .5f ? (frand() < .5f ? RGB15(10, 22, 31) : RGB15(20, 28, 31))
+                          : (frand() < .5f ? RGB15(31, 20, 5) : RGB15(31, 24, 7));
 }
 static void spark(float x, float y, float z, float power, u16 col)
 {
@@ -593,6 +627,7 @@ static void draw_particles(void)
     glScalef32(inttof32(64), inttof32(64), inttof32(64));
     /* puffs first: they sit behind the sparks */
     GFX_TEX_FORMAT = tex_param[TEX_PUFF];
+    u16 puff_col = col15(tint3(1, .6f, .9f), tint3(1, .8f, .6f), tint3(1, 1, 1));
     for (int i = 0; i < NPUFF; i++) {
         Part *s = &puffs[i];
         if (s->life <= 0) continue;
@@ -602,7 +637,7 @@ static void draw_particles(void)
         if (a < 1) continue;
         GFX_PAL_FORMAT = puff_pal_base[s->kind];
         glPolyFmt(POLY_ALPHA(a) | POLY_CULL_NONE | POLY_ID(next_id()));
-        glColor(RGB15(31, 31, 31));
+        glColor(puff_col);   /* tinted by the fire */
         sprite_quad(s->x, s->y, s->z, s->size * (.45f + .7f * k) / 2, s->rot, 32);
     }
     GFX_TEX_FORMAT = tex_param[TEX_EMBER]; GFX_PAL_FORMAT = tex_pal[TEX_EMBER];
@@ -801,21 +836,28 @@ static void init_tray(void)
 }
 
 static void draw_heat_bar(void)
-{
+{   /* three bars in a row: orange, blue, purple, each filling in turn */
     static int last = -1;
-    int w = BAR_X1 - BAR_X0, fill = (int)(shown * w + .5f);
+    int w = BAR_X1 - BAR_X0, gap = 3, seg = (w - 2 * gap) / 3;
+    int fill = (int)(bar_shown * 3 * seg + .5f);
     int flick = (vblanks >> 2) & 3;
     int key = fill * 4 + flick;
     if (key == last) return;
     last = key;
+    static const float col[3][2][3] = {   /* per bar: colour at its start, at its end */
+        { {1, .35f, .08f}, {1, .9f, .63f} }, { {.15f, .45f, 1}, {.6f, .9f, 1} }, { {.6f, .2f, 1}, {1, .7f, 1} } };
     for (int y = BAR_Y0; y <= BAR_Y1; y++) {
         u16 *row = sub_bmp + y * 256;
         for (int x = 0; x < w; x++) {
+            int s_ = x / (seg + gap), xs = x - s_ * (seg + gap);
             u16 c;
-            if (x < fill) {   /* ember red -> amber -> cream along the bar */
-                float k = x / (float)w;
-                float r = 1, g = .35f + .55f * k, b = .08f + .55f * k * k;
-                if (y == BAR_Y0 || ((x + flick) & 7) == 0) { g = fminf_(1, g + .12f); b = fminf_(1, b + .1f); }
+            if (s_ > 2 || xs >= seg) c = RGB15(1, 1, 3);                    /* the gaps between bars */
+            else if (s_ * seg + xs < fill) {
+                float k = xs / (float)seg;
+                float r = col[s_][0][0] + (col[s_][1][0] - col[s_][0][0]) * k;
+                float g = col[s_][0][1] + (col[s_][1][1] - col[s_][0][1]) * k;
+                float b = col[s_][0][2] + (col[s_][1][2] - col[s_][0][2]) * k * k;
+                if (y == BAR_Y0 || ((x + flick) & 7) == 0) { r = fminf_(1, r + .1f); g = fminf_(1, g + .12f); b = fminf_(1, b + .1f); }
                 c = col15(r, g, b);
             } else c = RGB15(4, 2, 5);
             row[BAR_X0 + x] = c | BIT(15);
@@ -1007,7 +1049,15 @@ int main(void)
         /* the fire holds for a while after each feed, then dies down */
         if (paused) last_feed = now_s;   /* held: no dying down while paused */
         else if (now_s - last_feed > HOLD) heat = fmaxf_(0, heat - DECAY * raw);
-        shown += (heat - shown) * fminf_(1, raw * 3);
+        bar_shown += (heat - bar_shown) * fminf_(1, raw * 3);
+        {
+            float g3 = heat * 3;                          /* 0..3 bars */
+            int tier = g3 >= 2 ? 2 : g3 >= 1 ? 1 : 0;     /* colour earned by the full bars */
+            shown += (fminf_(1, g3) - shown) * fminf_(1, raw * 3);
+            tint_t += ((float)tier - tint_t) * fminf_(1, raw * 1.5f);
+            blue_t = tint_t * .5f + (tier == 2 ? (g3 - 2) * .25f : 0);   /* the third bar brightens the purple further */
+        }
+        fire_pal = fire_pal0 + (int)(tint_t * NSTEP + .5f) * 4;   /* palette base is in 16-byte steps */
         float fl = 1 + sinf(now_s * 13) * .05f + sinf(now_s * 29) * .04f + (frand() - .5f) * .05f;
         if (frand() < (.6f + 5 * shown) * dt) ember();
         puff_clock -= raw;
@@ -1016,10 +1066,14 @@ int main(void)
         tick_items(raw);
         tick_sound();
 
-        fire_int = (.15f + 2.6f * shown) * fl;
+        fire_int = (.15f + 2.6f * shown) * fl * (1 + .7f * blue_t);   /* blue, then purple, burn brighter */
         hsl2rgb(.07f + shown * .03f, 1, .55f, fire_rgb);
-        amb_int = .22f + .3f * shown;
-        mantel_int = .35f + .9f * shown * fl;
+        {   /* blue fire lights the room blue */
+            float to[3] = { tint3(fire_rgb[0], .18f, .7f), tint3(fire_rgb[1], .36f, .18f), tint3(fire_rgb[2], 1, 1) };
+            for (int k = 0; k < 3; k++) fire_rgb[k] = to[k];
+        }
+        amb_int = .22f + .3f * shown + .18f * blue_t;
+        mantel_int = (.35f + .9f * shown * fl) * (1 + .5f * blue_t);
         float glow_min = .12f + .05f * sinf(now_s * 2);
         relight_static(fmaxf_(glow_min, shown * .55f * fl), (.1f + .9f * fminf_(1, shown * 1.6f)) * (.92f + .08f * fl));
         {   /* redraw the flame every frame; if frames start running long, every other one */
